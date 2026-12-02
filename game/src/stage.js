@@ -7,6 +7,7 @@
 import { circuit } from './circuit.js';
 import { placeAtArc, placeOnGrid } from './vehicle.js';
 import { POINTS, TOTAL_LAPS } from './settings.js';
+import { ghostPoseAt, ghostTimeAtArc } from './ghost.js';
 
 function settleCars(game, arcs, laterals, speeds) {
   game.cars.forEach((car, i) => {
@@ -89,6 +90,58 @@ export function applyShot(game, name) {
         life: 1 - i * 0.045,
       });
     }
+    freeze(game);
+    return true;
+  }
+  if (name === 'trial') {
+    // Time trial, lap 2: Nova chasing her own best-lap ghost through
+    // the top sweeper, a fraction ahead of it on the delta strip. The
+    // ghost is a recording built from the circuit itself — a lap at a
+    // steady 380 px/s on its own line — so the replay, the delta and
+    // the best-lap readout all agree with each other.
+    game.mode = 'trial';
+    game.resetWorld(1);
+    const L = circuit.length;
+    const ghostSpeed = 380;
+    const ghostTime = L / ghostSpeed;
+    const steps = 120;
+    const ghost = { time: ghostTime, t: [], arc: [], x: [], y: [], heading: [] };
+    for (let i = 0; i <= steps; i++) {
+      const arc = (i / steps) * L;
+      const spot = circuit.pointAt(arc);
+      const nx = -Math.sin(spot.angle);
+      const ny = Math.cos(spot.angle);
+      ghost.t.push((i / steps) * ghostTime);
+      ghost.arc.push(arc);
+      ghost.x.push(spot.x + nx * -20);
+      ghost.y.push(spot.y + ny * -20);
+      ghost.heading.push(spot.angle);
+    }
+    // Two thirds of the way through lap 2: the ghost is 180 px up the
+    // road behind the player, so both cars sit in the frame together.
+    const lapTime = ghostTime * 0.68;
+    const ghostArc = lapTime * ghostSpeed;
+    const playerLapArc = ghostArc + 180;
+    const player = game.cars[0];
+    const gridStart = player.startRace;
+    const trackArc = (gridStart + playerLapArc) % L;
+    player.vf = 415;
+    player.vl = 0;
+    player.spin = 0;
+    player.boosting = false;
+    placeAtArc(player, trackArc, 30);
+    player.startRace = gridStart;
+    player.race = gridStart + L + playerLapArc;
+    player.laps = 1;
+    player.lapStart = ghostTime;
+    player.lapTimes = [ghostTime];
+    player.bestLap = ghostTime;
+    game.raceTime = ghostTime + lapTime;
+    game.state = 'racing';
+    game.ghost = ghost;
+    game.ghostBest = ghost;
+    game.ghostPose = ghostPoseAt(ghost, lapTime);
+    game.delta = lapTime - ghostTimeAtArc(ghost, playerLapArc);
     freeze(game);
     return true;
   }
