@@ -18,6 +18,12 @@ import { Painter } from './paint.js';
 import { WetWeather } from './weather.js';
 import { applyShot, scoreRace } from './stage.js';
 import { loadBestLap, saveBestLap, makeRecording, recordSample, ghostPoseAt, makeGhostMatcher, matchGhostSample } from './ghost.js';
+import {
+  makeChampionship,
+  championshipCircuitIndex,
+  championshipIsFinalRound,
+  awardChampionshipPoints,
+} from './championship.js';
 
 const params = new URLSearchParams(window.location.search);
 const SHOT = params.get('shot');
@@ -47,8 +53,15 @@ class Game {
     this.circuitIndex = 0;
     // Race mode: 'race' is the normal three-rival race (the default),
     // 'trial' is a solo time trial against the clock and the best-lap
-    // ghost. The ?mode=trial query picks time trial straight away.
+    // ghost, 'champ' is a three-race championship season with points
+    // across the races. The ?mode=trial and ?mode=champ queries pick a
+    // mode straight away.
     this.mode = 'race';
+    // Championship state: the season's points table while mode is
+    // 'champ', and which round has already been scored, so a race that
+    // is restarted or finalised twice can never pay its points twice.
+    this.championship = null;
+    this.champScoredRound = -1;
     // Time-trial state: the stored best lap for this circuit, the ghost
     // replaying it this run, the lap being recorded, the live delta in
     // seconds (negative means ahead of the ghost) and whether this run
@@ -82,6 +95,7 @@ class Game {
     const circuitParam = params.get('circuit');
     if (circuitParam === '2' || circuitParam === 'harbour') this.circuitIndex = 1;
     if (params.get('mode') === 'trial') this.mode = 'trial';
+    if (params.get('mode') === 'champ') this.mode = 'champ';
     this.resetWorld(1);
     if (SHOT) applyShot(this, SHOT);
     this._lastFrame = performance.now();
@@ -178,11 +192,44 @@ class Game {
   // join or leave the grid with it.
   toggleMode() {
     this.mode = this.mode === 'trial' ? 'race' : 'trial';
+    this.championship = null;
     this.resetWorld(1);
+  }
+
+  // Flip the three-race championship season on or off from the title
+  // screen. Leaving it clears the season, so a fresh one always starts
+  // at round one with every driver on zero points.
+  toggleChampionship() {
+    this.mode = this.mode === 'champ' ? 'race' : 'champ';
+    this.championship = null;
+    this.champScoredRound = -1;
+    this.resetWorld(1);
+  }
+
+  // The next race of the season, or back to the title screen once the
+  // champion is crowned. Enter on the finish panel moves the season on;
+  // the season's points carry over, nothing else does.
+  advanceChampionship() {
+    if (!this.championship) return;
+    if (!championshipIsFinalRound(this.championship)) {
+      this.championship.round += 1;
+      this.startRace();
+    } else {
+      this.championship = null;
+      this.champScoredRound = -1;
+      this.mode = 'race';
+      this.resetWorld(1);
+    }
   }
 
   startRace() {
     this.sound.unlock();
+    // A championship race always runs on its round's circuit, whatever
+    // the title screen showed: the season fixes the calendar.
+    if (this.mode === 'champ') {
+      if (!this.championship) this.championship = makeChampionship();
+      this.circuitIndex = championshipCircuitIndex(this.championship);
+    }
     this.resetWorld(1);
     this.state = 'countdown';
     this.countT = 3;
@@ -219,13 +266,19 @@ class Game {
 
   update(dt) {
     if (this.state === 'title') {
-      // ← → steps between circuits; 1 / 2 jumps straight to one.
-      if (this.keys.wasPressed('ArrowLeft')) this.switchCircuit(this.circuitIndex - 1);
-      if (this.keys.wasPressed('ArrowRight')) this.switchCircuit(this.circuitIndex + 1);
-      if (this.keys.wasPressed('Digit1')) this.switchCircuit(0);
-      if (this.keys.wasPressed('Digit2')) this.switchCircuit(1);
-      // T flips between the normal race and the solo time trial.
+      // ← → steps between circuits; 1 / 2 jumps straight to one. In a
+      // championship the season fixes the calendar, so the picker rests
+      // while the mode is on.
+      if (this.mode !== 'champ') {
+        if (this.keys.wasPressed('ArrowLeft')) this.switchCircuit(this.circuitIndex - 1);
+        if (this.keys.wasPressed('ArrowRight')) this.switchCircuit(this.circuitIndex + 1);
+        if (this.keys.wasPressed('Digit1')) this.switchCircuit(0);
+        if (this.keys.wasPressed('Digit2')) this.switchCircuit(1);
+      }
+      // T flips between the normal race and the solo time trial; C
+      // flips the three-race championship season on and off.
       if (this.keys.wasPressed('KeyT')) this.toggleMode();
+      if (this.keys.wasPressed('KeyC')) this.toggleChampionship();
       if (this.keys.wasPressed('Enter')) this.startRace();
       // Slow drift of the camera over the start line while waiting.
       const start = circuit.pointAt(circuit.length - 120);
@@ -255,7 +308,15 @@ class Game {
     }
 
     if (this.state === 'racing') this.updateRace(dt);
-    else if (this.state === 'finished') this.updateFinished(dt);
+    else if (this.state === 'finished') {
+      // Enter on a championship finish panel moves the season on to the
+      // next race, or back to the title screen once the champion is
+      // crowned. In a normal race Enter does nothing here.
+      if (this.mode === 'champ' && this.results && this.keys.wasPressed('Enter')) {
+        this.advanceChampionship();
+      }
+      this.updateFinished(dt);
+    }
 
     if (this.goT > 0) this.goT -= dt;
     if (this.finalLapT > 0) this.finalLapT -= dt;
@@ -482,6 +543,15 @@ class Game {
       score: scoreRace(player, mine.place, player.bestLap),
       standings,
     };
+    // A championship race pays its points into the season, once per
+    // round: the guard stops a re-finalised or restarted race from
+    // paying the same round twice.
+    if (this.mode === 'champ' && this.championship && this.champScoredRound !== this.championship.round) {
+      this.results.racePoints = awardChampionshipPoints(this.championship, standings);
+      this.results.championship = this.championship;
+      this.results.champRound = this.championship.round;
+      this.champScoredRound = this.championship.round;
+    }
   }
 }
 
