@@ -124,8 +124,44 @@ export class Painter {
     game.weather.drawRipples(this.ctx, game);
     this.drawHeadlights(game);
     game.weather.drawHeadlightWet(this.ctx, game);
+    this.drawGhost(game);
     for (const car of game.cars) this.drawCar(car);
     game.weather.drawSpray(this.ctx);
+  }
+
+  // The time-trial ghost: the player's own best lap, replayed as a
+  // translucent hologram car. It is drawn before the real cars, so the
+  // player is always on top where the two lines cross, and it carries
+  // no headlights, no name tag and a pale ring — it can never be
+  // mistaken for a car you can hit.
+  drawGhost(game) {
+    const pose = game.ghostPose;
+    if (!pose) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(pose.x, pose.y);
+    ctx.rotate(pose.heading);
+    ctx.globalAlpha = 0.45;
+    ctx.shadowColor = '#7fd4ff';
+    ctx.shadowBlur = 18;
+    ctx.drawImage(this.carArt.nova, -46, -24, 92, 48);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = '#7fd4ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(pose.x, pose.y, 54, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#7fd4ff';
+    ctx.fillText('GHOST', pose.x, pose.y - 42);
+    ctx.restore();
   }
 
   drawFinishLine() {
@@ -487,16 +523,30 @@ export class Painter {
     ctx.fillText(`LAP ${lap}/${TOTAL_LAPS}`, VIEW.width / 2, 52);
     ctx.fillStyle = '#7fd4ff';
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText(circuit.name, VIEW.width / 2, 76);
-    // Position and time, top right.
+    ctx.fillText(game.mode === 'trial' ? `TIME TRIAL · ${circuit.name}` : circuit.name, VIEW.width / 2, 76);
+    // Position and time, top right — in a time trial there is no field,
+    // so the big number is the best lap instead of a position.
     this.panel(VIEW.width - 204, 14, 190, 76);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffd94a';
-    ctx.font = '800 36px system-ui, sans-serif';
-    ctx.fillText(ordinal(pos), VIEW.width - 30, 52);
-    ctx.fillStyle = '#cfe3f5';
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText(`TIME ${fmtTime(game.raceTime)}`, VIEW.width - 30, 76);
+    if (game.mode === 'trial') {
+      const best = player.bestLap ?? game.ghostBest?.time ?? null;
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 36px system-ui, sans-serif';
+      ctx.fillText(fmtTime(best), VIEW.width - 30, 52);
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('BEST LAP', VIEW.width - 190, 76);
+      ctx.textAlign = 'right';
+      ctx.fillText(`TIME ${fmtTime(game.raceTime)}`, VIEW.width - 30, 76);
+    } else {
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 36px system-ui, sans-serif';
+      ctx.fillText(ordinal(pos), VIEW.width - 30, 52);
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillText(`TIME ${fmtTime(game.raceTime)}`, VIEW.width - 30, 76);
+    }
     // Boost meter, bottom left.
     this.panel(14, VIEW.height - 64, 210, 50);
     ctx.textAlign = 'left';
@@ -512,11 +562,40 @@ export class Painter {
       ctx.fill();
     }
     this.drawMinimap(game);
+    if (game.mode === 'trial' && game.state === 'racing') this.drawDelta(game);
     // Quiet hint, bottom centre.
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(207, 227, 245, 0.5)';
     ctx.font = '600 12px system-ui, sans-serif';
     ctx.fillText('P pause · M mute · R restart', VIEW.width / 2, VIEW.height - 10);
+  }
+
+  // The live delta against the best lap, under the lap counter: green
+  // and ahead when the player is quicker than the ghost at this point
+  // on the track, red and behind when they are not. With no best lap
+  // yet there is no ghost to chase, and the strip says so.
+  drawDelta(game) {
+    const ctx = this.ctx;
+    const w = 380;
+    const h = 44;
+    const x = VIEW.width / 2 - w / 2;
+    const y = 100;
+    this.panel(x, y, w, h);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    if (!game.ghost || game.delta === null || game.delta === undefined) {
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '700 17px system-ui, sans-serif';
+      ctx.fillText('NO GHOST YET — SET A BEST LAP', VIEW.width / 2, y + 29);
+      return;
+    }
+    const ahead = game.delta <= 0;
+    ctx.fillStyle = ahead ? '#4dff7a' : '#ff5d5d';
+    ctx.font = '800 22px system-ui, sans-serif';
+    ctx.fillText(
+      `Δ ${ahead ? '−' : '+'}${Math.abs(game.delta).toFixed(2)}  ${ahead ? 'AHEAD' : 'BEHIND'}`,
+      VIEW.width / 2, y + 30,
+    );
   }
 
   drawMinimap(game) {
@@ -549,6 +628,14 @@ export class Painter {
         ctx.lineWidth = 2;
         ctx.stroke();
       }
+    }
+    // The ghost on the minimap: a hollow cyan ring, never a filled dot.
+    if (game.ghostPose) {
+      ctx.strokeStyle = '#7fd4ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ox + game.ghostPose.x * scale, oy + game.ghostPose.y * scale, 6, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
@@ -635,28 +722,46 @@ export class Painter {
     ctx.fillText('GRAND PRIX', VIEW.width / 2, 288);
     ctx.fillStyle = '#ffffff';
     ctx.font = '600 21px system-ui, sans-serif';
-    ctx.fillText('You are Nova, a rookie pilot. Three laps, three rivals, one floodlit night.', VIEW.width / 2, 336);
+    ctx.fillText(
+      game.mode === 'trial'
+        ? 'You are Nova, alone on the track. Three laps against the clock — beat your ghost.'
+        : 'You are Nova, a rookie pilot. Three laps, three rivals, one floodlit night.',
+      VIEW.width / 2, 336,
+    );
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '600 17px system-ui, sans-serif';
     ctx.fillText('↑ / W accelerate · ↓ / S brake · ← → steer · Space boost', VIEW.width / 2, 392);
     ctx.fillText('Drift by steering hard at speed · Stars refill boost · Oil spins you out', VIEW.width / 2, 420);
     // The circuit selector: the picked layout's name in gold, flanked
-    // by arrows, with its tagline and the keys that switch it.
+    // by arrows, with its tagline.
     ctx.fillStyle = '#ffd94a';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText(`◀  ${circuit.name}  ▶`, VIEW.width / 2, 460);
+    ctx.fillText(`◀  ${circuit.name}  ▶`, VIEW.width / 2, 456);
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText(`${circuit.tagline}   Circuit ${circuit.index + 1} of ${circuit.total} — press ← → or 1 / 2 to switch`, VIEW.width / 2, 486);
+    ctx.fillText(`${circuit.tagline}   Circuit ${circuit.index + 1} of ${circuit.total}`, VIEW.width / 2, 482);
+    // The mode selector: the normal race or a solo time trial against
+    // your best-lap ghost, switched with T.
+    ctx.fillStyle = game.mode === 'trial' ? '#7fd4ff' : '#ffd94a';
+    ctx.font = '800 20px system-ui, sans-serif';
+    ctx.fillText(
+      game.mode === 'trial'
+        ? '◆  TIME TRIAL — solo, chase your best-lap ghost'
+        : '◆  RACE — three rivals over three laps',
+      VIEW.width / 2, 516,
+    );
+    ctx.fillStyle = '#cfe3f5';
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText('Press T to switch mode · ← → or 1 / 2 to switch circuit', VIEW.width / 2, 540);
     const blink = 0.65 + 0.35 * Math.sin(game.animTime * 4);
     ctx.globalAlpha = blink;
     ctx.fillStyle = '#4dff7a';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 528);
+    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 576);
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(207, 227, 245, 0.6)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 568);
+    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 612);
   }
 
   drawFinish(game) {
@@ -670,6 +775,40 @@ export class Painter {
     const px = (VIEW.width - pw) / 2;
     const py = (VIEW.height - ph) / 2;
     this.panel(px, py, pw, ph);
+    // A time trial has no field to stand in: the panel shows the lap
+    // times instead, and calls out a new best lap in gold.
+    if (results.mode === 'trial') {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#7fd4ff';
+      ctx.font = '800 52px system-ui, sans-serif';
+      ctx.fillText('TIME TRIAL COMPLETE', VIEW.width / 2, py + 78);
+      let top = py + 128;
+      if (results.newBest) {
+        ctx.fillStyle = '#ffd94a';
+        ctx.font = '800 26px system-ui, sans-serif';
+        ctx.fillText('★  NEW BEST LAP!  ★', VIEW.width / 2, py + 116);
+        top = py + 152;
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 22px system-ui, sans-serif';
+      ctx.fillText(
+        `Final time  ${fmtTime(results.finalTime)}    Best lap  ${fmtTime(results.bestLap)}    Score  ${results.score}`,
+        VIEW.width / 2, top,
+      );
+      ctx.fillStyle = '#7fd4ff';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.fillText('L A P S', VIEW.width / 2, top + 44);
+      ctx.font = '600 21px system-ui, sans-serif';
+      (results.lapTimes || []).forEach((t, i) => {
+        const y = top + 82 + i * 34;
+        ctx.fillStyle = t === results.bestLap ? '#ffd94a' : '#e8f2fb';
+        ctx.fillText(`Lap ${i + 1}    ${fmtTime(t)}`, VIEW.width / 2, y);
+      });
+      ctx.fillStyle = 'rgba(207, 227, 245, 0.75)';
+      ctx.font = '600 16px system-ui, sans-serif';
+      ctx.fillText('Press R to race again', VIEW.width / 2, py + ph - 24);
+      return;
+    }
     const playerRow = results.standings.find((r) => r.car === game.cars[0]);
     const won = playerRow && playerRow.place === 1;
     ctx.textAlign = 'center';
