@@ -101,6 +101,7 @@ export const circuit = {
   // The active circuit's identity, for the title screen and the HUD.
   get index() { return activeIndex; },
   get total() { return CIRCUITS.length; },
+  get id() { return CIRCUITS[activeIndex].id; },
   get name() { return CIRCUITS[activeIndex].name; },
   get tagline() { return CIRCUITS[activeIndex].tagline; },
   get grandstand() { return CIRCUITS[activeIndex].grandstand; },
