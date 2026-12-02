@@ -71,6 +71,8 @@ export class Painter {
     this.drawWorld(game);
     ctx.restore();
     this.drawVignette();
+    // Rain over the world, under the interface: the HUD never gets wet.
+    game.weather.drawRain(this.ctx, game);
     this.drawHud(game);
     this.drawOverlays(game);
   }
@@ -105,14 +107,18 @@ export class Painter {
     for (const tree of game.trees) this.drawTree(tree);
     for (const stack of game.tyres) this.drawTyreStack(stack);
     this.drawLights(game);
+    game.weather.drawFloodReflections(this.ctx, game);
     for (const slick of game.slicks) this.drawSlick(slick);
     for (const star of game.stars) {
       if (!star.taken) this.drawStar(star, game.animTime);
     }
     this.drawSkids(game);
     this.drawParticles(game);
+    game.weather.drawRipples(this.ctx, game);
     this.drawHeadlights(game);
+    game.weather.drawHeadlightWet(this.ctx, game);
     for (const car of game.cars) this.drawCar(car);
+    game.weather.drawSpray(this.ctx);
   }
 
   drawFinishLine() {
