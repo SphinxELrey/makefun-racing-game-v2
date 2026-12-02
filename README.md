@@ -25,6 +25,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - A wet night track: light rain slants across the frame, droplets ripple on the asphalt, fast cars throw up a spray plume behind their rear tyres, and the floodlights and headlights shimmer back off the wet road
 - Two circuits on the title screen: the Starlight Circuit and the tighter, twistier Harbour Loop, with its own hairpins and chicane — pick with ← → or 1 / 2 before the race, and the laps, rivals, minimap and weather all follow the layout you pick
 - Time trial mode (press **T** on the title screen): a solo 3-lap run against the clock, with a translucent ghost replaying your best lap's line for that circuit, a live ahead/behind delta on the HUD, and a "NEW BEST LAP!" callout when you beat it
+- Championship mode (press **C** on the title screen): a three-race season — Starlight, Harbour, Starlight — with points 10 · 6 · 4 · 2 for 1st–4th in each race, a live standings table on the HUD, a season table between races, and a "CHAMPION!" callout for the winner after the third race
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
 
@@ -51,7 +52,8 @@ No build step, no network requests, no libraries — just the files under `game/
 - `game/src/assets.js` — photo asset loading, car sprite masks and liveries
 - `game/src/paint.js` — all canvas drawing: photo world, cars, HUD, screens
 - `game/src/weather.js` — wet-track rain, droplet ripples, tyre spray and light reflections
-- `game/src/stage.js` — staged screenshot scenes (`?shot=start|race|drift|finish`)
+- `game/src/stage.js` — staged screenshot scenes (`?shot=start|race|drift|finish|champ`)
+- `game/src/championship.js` — the three-race season: points per finish, standings table, champion
 - `game/src/rng.js` — seeded RNG for deterministic scenes
 - `game/src/game.js` — game loop and race state
 - `game/assets/*.jpg` — original photographic art made for this game
