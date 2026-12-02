@@ -68,6 +68,8 @@ export function applyShot(game, name) {
     settleCars(game, [s, s - 80, s - 170, s - 260], [10, -30, 36, -40], [305, 288, 275, 260]);
     game.cars[0].vl = 150;
     game.cars[0].drifting = true;
+    // Hard on the brakes into the hairpin, so the taillights flare.
+    game.cars[0].braking = true;
     game.cars[0].boost = 30;
     game.cars.forEach((car) => { car.laps = 1; });
     game.raceTime = 41.7;
