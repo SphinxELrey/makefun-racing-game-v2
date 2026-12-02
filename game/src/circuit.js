@@ -1,12 +1,17 @@
-// The circuit: a closed Catmull-Rom spline through the control points,
+// The circuits: one closed Catmull-Rom spline per catalogue entry,
 // sampled densely so every question about the track — where am I, how
 // far along, which way does the road turn — is a table lookup.
 //
-// All distances are arc lengths in pixels along the loop, from the start
-// line (sample 0) forward. Angles are radians, 0 meaning +x, growing
-// clockwise on screen (y grows downwards).
+// All distances are arc lengths in pixels along the active loop, from
+// the start line (sample 0) forward. Angles are radians, 0 meaning +x,
+// growing clockwise on screen (y grows downwards).
+//
+// The game holds one active circuit at a time. `selectCircuit` swaps
+// the loop every other module reads through the `circuit` singleton,
+// so the road, the laps, the rivals, the hazards, the minimap and the
+// weather all follow the new layout without any of them changing.
 
-import { TRACK_POINTS } from './settings.js';
+import { CIRCUITS } from './settings.js';
 
 const SUBDIVISIONS = 64;
 
@@ -31,7 +36,7 @@ export function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
 
-// Build the sampled loop once. The game imports this singleton.
+// Build one sampled loop from a list of control points.
 function buildLoop(points) {
   const n = points.length;
   const xs = [];
@@ -56,13 +61,49 @@ function buildLoop(points) {
   return { xs, ys, cum, count, length: cum[count] };
 }
 
-const loop = buildLoop(TRACK_POINTS);
-const spacing = loop.length / loop.count;
+// Every circuit in the catalogue is sampled once at load; switching
+// between them is just pointing at a different table.
+const loops = CIRCUITS.map((entry) => buildLoop(entry.points));
+let activeIndex = 0;
+let loop = loops[0];
+
+// How many circuits the title screen can pick from.
+export function circuitCount() {
+  return CIRCUITS.length;
+}
+
+// The catalogue entry for the active circuit: its id, name, tagline
+// and grandstand. The painter and the title screen read this.
+export function activeCircuit() {
+  return CIRCUITS[activeIndex];
+}
+
+// The index of the active circuit, 0 for the Starlight Circuit.
+export function activeCircuitIndex() {
+  return activeIndex;
+}
+
+// Switch the active loop. The index wraps, so the title screen can
+// step left past the first circuit and land on the last one.
+export function selectCircuit(index) {
+  const n = CIRCUITS.length;
+  activeIndex = ((index % n) + n) % n;
+  loop = loops[activeIndex];
+  return activeIndex;
+}
 
 export const circuit = {
-  length: loop.length,
-  count: loop.count,
-  spacing,
+  // The active loop's size, read live so they follow a switch.
+  get length() { return loop.length; },
+  get count() { return loop.count; },
+  get spacing() { return loop.length / loop.count; },
+
+  // The active circuit's identity, for the title screen and the HUD.
+  get index() { return activeIndex; },
+  get total() { return CIRCUITS.length; },
+  get name() { return CIRCUITS[activeIndex].name; },
+  get tagline() { return CIRCUITS[activeIndex].tagline; },
+  get grandstand() { return CIRCUITS[activeIndex].grandstand; },
 
   // Arc position -> { x, y, angle } with the angle tangent to the road.
   pointAt(s) {
