@@ -15,6 +15,7 @@ import { loadAssets } from './assets.js';
 import { SoundBank } from './sound.js';
 import { Keys, readDrive } from './controls.js';
 import { Painter } from './paint.js';
+import { WetWeather } from './weather.js';
 import { applyShot, scoreRace } from './stage.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -46,6 +47,7 @@ class Game {
     this.keys = new Keys();
     this.sound = new SoundBank();
     this.painter = null;
+    this.weather = new WetWeather();
     this.assets = null;
     this.lastBeep = 4;
     this.finishSlowdown = 0;
@@ -85,6 +87,7 @@ class Game {
     this.lights = buildLights();
     this.skidMarks = [];
     this.particles = [];
+    this.weather.reset();
     this.raceTime = 0;
     this.countT = 3;
     this.goT = 0;
@@ -138,6 +141,9 @@ class Game {
       this.startRace();
     }
     if (!this.frozen) this.update(dt);
+    // The weather keeps falling even while a screenshot scene is
+    // frozen, so the rain and spray stay alive in the staged shots.
+    if (!this.paused) this.weather.update(dt, this);
     this.painter.draw(this);
     this.keys.endFrame();
   }
