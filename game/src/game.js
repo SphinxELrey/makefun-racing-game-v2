@@ -6,7 +6,7 @@
 // rivals driven by opponents.js.
 
 import { WORLD, ROAD_HALF, TOTAL_LAPS, VIEW, DRIVERS, BOOST, CAR } from './settings.js';
-import { circuit, clamp } from './circuit.js';
+import { circuit, clamp, selectCircuit } from './circuit.js';
 import { makeRng } from './rng.js';
 import { makeVehicle, placeOnGrid, stepVehicle, trackProgress, collideCars, spinOut } from './vehicle.js';
 import { driveRival, driveAutopilot } from './opponents.js';
@@ -40,6 +40,10 @@ class Game {
     this.trees = [];
     this.tyres = [];
     this.lights = [];
+    // Which circuit is picked on the title screen: 0 is the Starlight
+    // Circuit, 1 is Harbour Loop. The ?circuit=2 query picks Harbour
+    // Loop straight away, for screenshots and playtests.
+    this.circuitIndex = 0;
     this.pickupRng = makeRng(99);
     this.skidMarks = [];
     this.particles = [];
@@ -59,6 +63,8 @@ class Game {
   async init() {
     this.assets = await loadAssets();
     this.painter = new Painter(this.canvas, this.assets);
+    const circuitParam = params.get('circuit');
+    if (circuitParam === '2' || circuitParam === 'harbour') this.circuitIndex = 1;
     this.resetWorld(1);
     if (SHOT) applyShot(this, SHOT);
     this._lastFrame = performance.now();
@@ -72,6 +78,12 @@ class Game {
   }
 
   resetWorld(seed) {
+    // The picked circuit becomes the active loop first, so the grid,
+    // the stars, the slicks, the trees, the tyre stacks and the lights
+    // are all built on the layout being raced — and the painter's road
+    // and finish line are rebuilt to match it.
+    selectCircuit(this.circuitIndex);
+    if (this.painter) this.painter.rebuildTrack();
     const rng = makeRng(seed);
     this.cars = DRIVERS.map((driver, i) => makeVehicle(driver, i));
     // Grid order: Vega, Orion, Nova, Lyra — the player starts second.
@@ -122,6 +134,15 @@ class Game {
     return place;
   }
 
+  // Pick another circuit from the title screen and rebuild the world
+  // on it. The race has not started yet, so nothing else needs saving.
+  switchCircuit(index) {
+    const next = selectCircuit(index);
+    if (next === this.circuitIndex) return;
+    this.circuitIndex = next;
+    this.resetWorld(1);
+  }
+
   startRace() {
     this.sound.unlock();
     this.resetWorld(1);
@@ -150,6 +171,11 @@ class Game {
 
   update(dt) {
     if (this.state === 'title') {
+      // ← → steps between circuits; 1 / 2 jumps straight to one.
+      if (this.keys.wasPressed('ArrowLeft')) this.switchCircuit(this.circuitIndex - 1);
+      if (this.keys.wasPressed('ArrowRight')) this.switchCircuit(this.circuitIndex + 1);
+      if (this.keys.wasPressed('Digit1')) this.switchCircuit(0);
+      if (this.keys.wasPressed('Digit2')) this.switchCircuit(1);
       if (this.keys.wasPressed('Enter')) this.startRace();
       // Slow drift of the camera over the start line while waiting.
       const start = circuit.pointAt(circuit.length - 120);
