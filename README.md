@@ -21,6 +21,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - 3 laps, live lap counter, speed readout in km/h, position (1st–4th), race time, best lap and a minimap
 - Boost stars that refill the boost meter, oil slicks that spin you out, tyre stacks guarding the corners
 - Rival AI that follows its own racing line, brakes for corners and rubber-bands to keep the field close
+- Headlight beams and brake lights: every car throws a warm headlight cone onto the track ahead with a shimmering light pool, and red taillights that flare bright when the car brakes
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
 
