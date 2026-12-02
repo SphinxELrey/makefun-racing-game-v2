@@ -1,156 +1,163 @@
-// The circuit: a closed Catmull-Rom loop sampled into a dense centreline.
-// Everything about position on track — laps, racing lines, off-road checks,
-// the start grid — is answered from these samples.
+// The circuit: a closed Catmull-Rom spline through the control points,
+// sampled densely so every question about the track — where am I, how
+// far along, which way does the road turn — is a table lookup.
+//
+// All distances are arc lengths in pixels along the loop, from the start
+// line (sample 0) forward. Angles are radians, 0 meaning +x, growing
+// clockwise on screen (y grows downwards).
 
-import { CIRCUIT_POINTS, ROAD, WORLD } from './settings.js';
+import { TRACK_POINTS } from './settings.js';
+
+const SUBDIVISIONS = 64;
 
 function catmullRom(p0, p1, p2, p3, t) {
   const t2 = t * t;
   const t3 = t2 * t;
-  return [
-    0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-    0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-  ];
+  return 0.5 * (
+    2 * p1
+    + (-p0 + p2) * t
+    + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+    + (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
 }
 
-// Sample the loop once. Each sample carries its position, the direction of
-// travel, its distance along the loop, and how sharply the road bends just
-// ahead (rivals use it to brake for corners).
-function buildCentreline() {
-  const pts = CIRCUIT_POINTS;
-  const n = pts.length;
-  const per = Math.max(4, Math.floor(ROAD.samples / n));
-  const raw = [];
+export function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+export function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
+// Build the sampled loop once. The game imports this singleton.
+function buildLoop(points) {
+  const n = points.length;
+  const xs = [];
+  const ys = [];
   for (let i = 0; i < n; i++) {
-    const p0 = pts[(i - 1 + n) % n];
-    const p1 = pts[i];
-    const p2 = pts[(i + 1) % n];
-    const p3 = pts[(i + 2) % n];
-    for (let k = 0; k < per; k++) {
-      raw.push(catmullRom(p0, p1, p2, p3, k / per));
+    const p0 = points[(i - 1 + n) % n];
+    const p1 = points[i];
+    const p2 = points[(i + 1) % n];
+    const p3 = points[(i + 2) % n];
+    for (let j = 0; j < SUBDIVISIONS; j++) {
+      const t = j / SUBDIVISIONS;
+      xs.push(catmullRom(p0[0], p1[0], p2[0], p3[0], t));
+      ys.push(catmullRom(p0[1], p1[1], p2[1], p3[1], t));
     }
   }
-  const samples = [];
-  let length = 0;
-  for (let i = 0; i < raw.length; i++) {
-    const prev = raw[(i - 1 + raw.length) % raw.length];
-    const cur = raw[i];
-    const next = raw[(i + 1) % raw.length];
-    const dx = next[0] - prev[0];
-    const dy = next[1] - prev[1];
-    const seg = Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
-    length += seg;
-    samples.push({
-      x: cur[0],
-      y: cur[1],
-      angle: Math.atan2(dy, dx),
-      s: length,
-      bend: 0,
-    });
+  const count = xs.length;
+  const cum = new Float64Array(count + 1);
+  for (let i = 0; i < count; i++) {
+    const j = (i + 1) % count;
+    cum[i + 1] = cum[i] + Math.hypot(xs[j] - xs[i], ys[j] - ys[i]);
   }
-  // Bend: how much the direction changes over the stretch just ahead.
-  for (let i = 0; i < samples.length; i++) {
-    const a = samples[i].angle;
-    const b = samples[(i + 26) % samples.length].angle;
-    let d = b - a;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    samples[i].bend = d;
-  }
-  return { samples, length };
+  return { xs, ys, cum, count, length: cum[count] };
 }
 
-const centre = buildCentreline();
+const loop = buildLoop(TRACK_POINTS);
+const spacing = loop.length / loop.count;
 
-export const circuitLength = centre.length;
-export const sampleCount = centre.samples.length;
+export const circuit = {
+  length: loop.length,
+  count: loop.count,
+  spacing,
 
-export function sampleAt(i) {
-  const n = centre.samples.length;
-  return centre.samples[((i % n) + n) % n];
-}
-
-// The sample nearest (x, y), searched around a hint so a car moving along
-// the road never pays for a full-track scan.
-export function nearestSample(x, y, hint) {
-  const n = centre.samples.length;
-  const norm = ((hint % n) + n) % n;
-  let best = norm;
-  let bestD = Infinity;
-  const window = 64;
-  for (let k = -window; k <= window; k++) {
-    const i = (norm + k + n) % n;
-    const s = centre.samples[i];
-    const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
-    if (d < bestD) {
-      bestD = d;
-      best = i;
+  // Arc position -> { x, y, angle } with the angle tangent to the road.
+  pointAt(s) {
+    let d = ((s % loop.length) + loop.length) % loop.length;
+    let lo = 0;
+    let hi = loop.count;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (loop.cum[mid] <= d) lo = mid + 1;
+      else hi = mid;
     }
-  }
-  // Best on the window's edge means the car jumped further than the window
-  // (a respawn, a big knock): fall back to a full scan.
-  if (Math.abs(best - norm) >= window - 1) {
-    for (let i = 0; i < n; i++) {
-      const s = centre.samples[i];
-      const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+    const i = Math.max(0, lo - 1);
+    const j = (i + 1) % loop.count;
+    const seg = loop.cum[i + 1] - loop.cum[i] || 1;
+    const f = clamp((d - loop.cum[i]) / seg, 0, 1);
+    const x = loop.xs[i] + (loop.xs[j] - loop.xs[i]) * f;
+    const y = loop.ys[i] + (loop.ys[j] - loop.ys[i]) * f;
+    const k = (i + 2) % loop.count;
+    const p = (i - 1 + loop.count) % loop.count;
+    const angle = Math.atan2(loop.ys[k] - loop.ys[p], loop.xs[k] - loop.xs[p]);
+    return { x, y, angle };
+  },
+
+  // Signed curvature at an arc position, as 1 / radius in 1/px.
+  // Positive means the road turns left (counter-clockwise on screen).
+  curvatureAt(s) {
+    const a1 = this.pointAt(s - 45).angle;
+    const a2 = this.pointAt(s + 45).angle;
+    return wrapAngle(a2 - a1) / 90;
+  },
+
+  // The closest sample to a point, searched in a window around a hint
+  // index (the caller's last answer). Returns the sample's arc position,
+  // the distance to the centre line and the signed lateral offset
+  // (positive = left of the direction of travel).
+  nearest(x, y, hint) {
+    const count = loop.count;
+    const window = 90;
+    let best = hint;
+    let bestD = Infinity;
+    for (let o = -window; o <= window; o++) {
+      const i = (((hint + o) % count) + count) % count;
+      const dx = loop.xs[i] - x;
+      const dy = loop.ys[i] - y;
+      const d = dx * dx + dy * dy;
       if (d < bestD) {
         bestD = d;
         best = i;
       }
     }
-  }
-  return { index: best, dist: Math.sqrt(bestD) };
-}
+    return this.describe(x, y, best, bestD);
+  },
 
-// Distance along the loop at a sample index.
-export function arcAt(index) {
-  return sampleAt(index).s;
-}
-
-// A point on the centreline at arc distance s (wraps around the loop).
-export function pointAt(s) {
-  const n = centre.samples.length;
-  const wrapped = ((s % centre.length) + centre.length) % centre.length;
-  const approx = Math.floor((wrapped / centre.length) * n);
-  let best = approx;
-  let bestD = Infinity;
-  for (let k = -2; k <= 2; k++) {
-    const i = (approx + k + n) % n;
-    const d = Math.abs(centre.samples[i].s - wrapped);
-    if (d < bestD) {
-      bestD = d;
-      best = i;
+  // The same answer with no hint: a full search, for placing scenery
+  // anywhere in the world. Only used while building, never per frame.
+  nearestAny(x, y) {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < loop.count; i++) {
+      const dx = loop.xs[i] - x;
+      const dy = loop.ys[i] - y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
     }
-  }
-  return sampleAt(best);
-}
+    return this.describe(x, y, best, bestD);
+  },
 
-// The start/finish line: position and direction at sample 0.
-export function startLine() {
-  const s = sampleAt(0);
-  return { x: s.x, y: s.y, angle: s.angle };
-}
+  describe(x, y, i, bestD) {
+    const count = loop.count;
+    const j = (i + 1) % count;
+    const p = (i - 1 + count) % count;
+    const tx = loop.xs[j] - loop.xs[p];
+    const ty = loop.ys[j] - loop.ys[p];
+    const tl = Math.hypot(tx, ty) || 1;
+    const nx = -ty / tl;
+    const ny = tx / tl;
+    const dx = x - loop.xs[i];
+    const dy = y - loop.ys[i];
+    return {
+      index: i,
+      s: loop.cum[i],
+      dist: Math.sqrt(bestD),
+      lateral: dx * nx + dy * ny,
+      px: loop.xs[i],
+      py: loop.ys[i],
+      tx: tx / tl,
+      ty: ty / tl,
+    };
+  },
 
-// A grid slot behind the start line: slot 0 is the front row.
-export function gridSlot(slot) {
-  const back = 48 + Math.floor(slot / 2) * 122;
-  const side = slot % 2 === 0 ? -38 : 38;
-  const base = pointAt(-back);
-  const nx = Math.cos(base.angle + Math.PI / 2);
-  const ny = Math.sin(base.angle + Math.PI / 2);
-  return {
-    x: base.x + nx * side,
-    y: base.y + ny * side,
-    angle: base.angle,
-  };
-}
-
-// Is (x, y) off the asphalt? Returns how far past the edge it is (0 on road).
-export function offRoadDepth(x, y, hint) {
-  const near = nearestSample(x, y, hint);
-  return { depth: Math.max(0, near.dist - ROAD.halfWidth), index: near.index };
-}
-
-export function worldSize() {
-  return { width: WORLD.width, height: WORLD.height };
-}
+  // The sampled centre line, for drawing the road and the minimap.
+  samples() {
+    return { xs: loop.xs, ys: loop.ys, count: loop.count };
+  },
+};
