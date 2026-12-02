@@ -6,6 +6,12 @@
 
 import { WORLD, ROAD_HALF, TOTAL_LAPS, VIEW, BOOST } from './settings.js';
 import { circuit } from './circuit.js';
+import {
+  championshipStandings,
+  championshipChampion,
+  championshipIsFinalRound,
+  championshipRoute,
+} from './championship.js';
 
 function fmtTime(s) {
   if (s === null || s === undefined || !Number.isFinite(s)) return '--:--.--';
@@ -523,7 +529,14 @@ export class Painter {
     ctx.fillText(`LAP ${lap}/${TOTAL_LAPS}`, VIEW.width / 2, 52);
     ctx.fillStyle = '#7fd4ff';
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText(game.mode === 'trial' ? `TIME TRIAL · ${circuit.name}` : circuit.name, VIEW.width / 2, 76);
+    ctx.fillText(
+      game.mode === 'trial'
+        ? `TIME TRIAL · ${circuit.name}`
+        : game.mode === 'champ' && game.championship
+          ? `ROUND ${game.championship.round + 1}/3 · ${circuit.name}`
+          : circuit.name,
+      VIEW.width / 2, 76,
+    );
     // Position and time, top right — in a time trial there is no field,
     // so the big number is the best lap instead of a position.
     this.panel(VIEW.width - 204, 14, 190, 76);
@@ -563,6 +576,12 @@ export class Painter {
     }
     this.drawMinimap(game);
     if (game.mode === 'trial' && game.state === 'racing') this.drawDelta(game);
+    // The live championship table, top right under the position panel,
+    // while a season race is running: every driver's points so far,
+    // the player picked out in gold.
+    if (game.mode === 'champ' && game.championship && game.state !== 'title') {
+      this.drawChampStandings(game);
+    }
     // Quiet hint, bottom centre.
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(207, 227, 245, 0.5)';
@@ -596,6 +615,38 @@ export class Painter {
       `Δ ${ahead ? '−' : '+'}${Math.abs(game.delta).toFixed(2)}  ${ahead ? 'AHEAD' : 'BEHIND'}`,
       VIEW.width / 2, y + 30,
     );
+  }
+
+  // The live championship table, top right under the position panel:
+  // every driver's points so far in the season, the player picked out
+  // in gold. The points shown are the season total before this race,
+  // so the table never jumps while the cars are still racing.
+  drawChampStandings(game) {
+    const ctx = this.ctx;
+    const rows = championshipStandings(game.championship);
+    const w = 190;
+    const h = 34 + rows.length * 24;
+    const x = VIEW.width - 14 - w;
+    const y = 100;
+    this.panel(x, y, w, h);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd94a';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.fillText('CHAMPIONSHIP', x + 14, y + 22);
+    ctx.font = '700 16px system-ui, sans-serif';
+    rows.forEach((row, i) => {
+      const ry = y + 46 + i * 24;
+      const isPlayer = row.driver.id === game.cars[0].driver.id;
+      ctx.fillStyle = row.driver.color;
+      ctx.beginPath();
+      ctx.arc(x + 20, ry - 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isPlayer ? '#ffd94a' : '#e8f2fb';
+      ctx.fillText(`${i + 1}.  ${row.driver.name}`, x + 32, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${row.points} pts`, x + w - 14, ry);
+      ctx.textAlign = 'left';
+    });
   }
 
   drawMinimap(game) {
@@ -725,7 +776,9 @@ export class Painter {
     ctx.fillText(
       game.mode === 'trial'
         ? 'You are Nova, alone on the track. Three laps against the clock — beat your ghost.'
-        : 'You are Nova, a rookie pilot. Three laps, three rivals, one floodlit night.',
+        : game.mode === 'champ'
+          ? 'You are Nova, a rookie pilot. Three races, one champion — points across the season.'
+          : 'You are Nova, a rookie pilot. Three laps, three rivals, one floodlit night.',
       VIEW.width / 2, 336,
     );
     ctx.fillStyle = '#cfe3f5';
@@ -733,26 +786,40 @@ export class Painter {
     ctx.fillText('↑ / W accelerate · ↓ / S brake · ← → steer · Space boost', VIEW.width / 2, 392);
     ctx.fillText('Drift by steering hard at speed · Stars refill boost · Oil spins you out', VIEW.width / 2, 420);
     // The circuit selector: the picked layout's name in gold, flanked
-    // by arrows, with its tagline.
-    ctx.fillStyle = '#ffd94a';
-    ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText(`◀  ${circuit.name}  ▶`, VIEW.width / 2, 456);
-    ctx.fillStyle = '#cfe3f5';
-    ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText(`${circuit.tagline}   Circuit ${circuit.index + 1} of ${circuit.total}`, VIEW.width / 2, 482);
-    // The mode selector: the normal race or a solo time trial against
-    // your best-lap ghost, switched with T.
-    ctx.fillStyle = game.mode === 'trial' ? '#7fd4ff' : '#ffd94a';
+    // by arrows, with its tagline. In championship mode the season
+    // fixes the calendar, so the line shows the whole route instead.
+    if (game.mode === 'champ') {
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 22px system-ui, sans-serif';
+      ctx.fillText(championshipRoute(), VIEW.width / 2, 456);
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '600 15px system-ui, sans-serif';
+      ctx.fillText('Three races, one champion · points 10 · 6 · 4 · 2 for 1st–4th', VIEW.width / 2, 482);
+    } else {
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 26px system-ui, sans-serif';
+      ctx.fillText(`◀  ${circuit.name}  ▶`, VIEW.width / 2, 456);
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '600 15px system-ui, sans-serif';
+      ctx.fillText(`${circuit.tagline}   Circuit ${circuit.index + 1} of ${circuit.total}`, VIEW.width / 2, 482);
+    }
+    // The mode selector: the normal race, a solo time trial against
+    // your best-lap ghost, or the three-race championship season —
+    // switched with T and C.
+    const modeColor = game.mode === 'trial' ? '#7fd4ff' : game.mode === 'champ' ? '#ff9d5c' : '#ffd94a';
+    ctx.fillStyle = modeColor;
     ctx.font = '800 20px system-ui, sans-serif';
     ctx.fillText(
       game.mode === 'trial'
         ? '◆  TIME TRIAL — solo, chase your best-lap ghost'
-        : '◆  RACE — three rivals over three laps',
+        : game.mode === 'champ'
+          ? '◆  CHAMPIONSHIP — three races, points across the season'
+          : '◆  RACE — three rivals over three laps',
       VIEW.width / 2, 516,
     );
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Press T to switch mode · ← → or 1 / 2 to switch circuit', VIEW.width / 2, 540);
+    ctx.fillText('Press T to switch mode · C for championship · ← → or 1 / 2 to switch circuit', VIEW.width / 2, 540);
     const blink = 0.65 + 0.35 * Math.sin(game.animTime * 4);
     ctx.globalAlpha = blink;
     ctx.fillStyle = '#4dff7a';
@@ -771,7 +838,9 @@ export class Painter {
     ctx.fillStyle = 'rgba(4, 8, 18, 0.62)';
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
     const pw = 600;
-    const ph = 470;
+    // A championship finish shows two tables — the race and the
+    // season — so its panel is taller than a single race's.
+    const ph = results.mode === 'champ' && results.championship ? 560 : 470;
     const px = (VIEW.width - pw) / 2;
     const py = (VIEW.height - ph) / 2;
     this.panel(px, py, pw, ph);
@@ -807,6 +876,75 @@ export class Painter {
       ctx.fillStyle = 'rgba(207, 227, 245, 0.75)';
       ctx.font = '600 16px system-ui, sans-serif';
       ctx.fillText('Press R to race again', VIEW.width / 2, py + ph - 24);
+      return;
+    }
+    // A championship finish: the race's result with the points each
+    // driver earned, then the season table, and — after the third race
+    // — the champion callout. Enter moves the season on.
+    if (results.mode === 'champ' && results.championship) {
+      const champ = results.championship;
+      const table = championshipStandings(champ);
+      const finalRound = championshipIsFinalRound(champ);
+      const champion = championshipChampion(champ);
+      const playerSlot = table.findIndex((row) => row.driver.id === game.cars[0].driver.id) + 1;
+      const playerIsChampion = champion && champion.id === game.cars[0].driver.id;
+      ctx.textAlign = 'center';
+      if (finalRound && champion) {
+        ctx.fillStyle = playerIsChampion ? '#ffd94a' : '#ffffff';
+        ctx.font = '800 40px system-ui, sans-serif';
+        ctx.fillText(`★ ${champion.name.toUpperCase()} IS CHAMPION! ★`, VIEW.width / 2, py + 68);
+        if (!playerIsChampion) {
+          ctx.fillStyle = '#cfe3f5';
+          ctx.font = '600 18px system-ui, sans-serif';
+          ctx.fillText(`You finished ${ordinal(playerSlot)} in the championship`, VIEW.width / 2, py + 100);
+        }
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 52px system-ui, sans-serif';
+        ctx.fillText(`ROUND ${results.champRound + 1} COMPLETE`, VIEW.width / 2, py + 72);
+      }
+      const headY = finalRound && champion && !playerIsChampion ? py + 132 : py + 116;
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '600 17px system-ui, sans-serif';
+      ctx.fillText(
+        `Race ${results.champRound + 1} of 3 · ${circuit.name} · Final time ${fmtTime(results.finalTime)}`,
+        VIEW.width / 2, headY,
+      );
+      ctx.fillStyle = '#7fd4ff';
+      ctx.font = '800 16px system-ui, sans-serif';
+      ctx.fillText('R A C E   R E S U L T', VIEW.width / 2, headY + 36);
+      ctx.font = '600 20px system-ui, sans-serif';
+      results.standings.forEach((row, i) => {
+        const y = headY + 68 + i * 30;
+        const isPlayer = row.car === game.cars[0];
+        const earned = results.racePoints ? results.racePoints[row.car.driver.id] ?? 0 : 0;
+        ctx.fillStyle = isPlayer ? '#ffd94a' : '#e8f2fb';
+        ctx.fillText(
+          `${ordinal(row.place)}    ${row.car.driver.name}    ${fmtTime(row.time)}    +${earned} pts`,
+          VIEW.width / 2, y,
+        );
+      });
+      const tableY = headY + 68 + results.standings.length * 30 + 18;
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 16px system-ui, sans-serif';
+      ctx.fillText('C H A M P I O N S H I P   S T A N D I N G S', VIEW.width / 2, tableY);
+      ctx.font = '600 20px system-ui, sans-serif';
+      table.forEach((row, i) => {
+        const y = tableY + 32 + i * 30;
+        const isPlayer = row.driver.id === game.cars[0].driver.id;
+        const wins = row.wins > 0 ? `  ·  ${row.wins} win${row.wins > 1 ? 's' : ''}` : '';
+        ctx.fillStyle = isPlayer ? '#ffd94a' : '#e8f2fb';
+        ctx.fillText(
+          `${i + 1}.    ${row.driver.name}    ${row.points} pts${wins}`,
+          VIEW.width / 2, y,
+        );
+      });
+      ctx.fillStyle = 'rgba(207, 227, 245, 0.75)';
+      ctx.font = '600 16px system-ui, sans-serif';
+      ctx.fillText(
+        finalRound ? 'Press ENTER for the title screen' : 'Press ENTER for the next race',
+        VIEW.width / 2, py + ph - 24,
+      );
       return;
     }
     const playerRow = results.standings.find((r) => r.car === game.cars[0]);
