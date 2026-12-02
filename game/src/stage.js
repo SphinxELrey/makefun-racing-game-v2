@@ -1,155 +1,128 @@
-// Staged screenshot scenes: ?shot=start|race|drift|finish&seed=7 renders a
-// fixed, deterministic moment of the race so the screenshots are real
-// renders of the game's own code, taken the same way every time.
+// Staged screenshot scenes: deterministic setups the maker uses to
+// photograph the game. Each one puts the cars on the track, freezes the
+// race, and leaves the camera where the shot wants it. The URL query
+// `?shot=start|race|drift|finish` picks one; without it the game plays
+// normally. Nothing here is reachable from normal play.
 
-import { pointAt, circuitLength, nearestSample, gridSlot } from './circuit.js';
-import { RACE } from './settings.js';
+import { circuit } from './circuit.js';
+import { placeAtArc, placeOnGrid } from './vehicle.js';
+import { POINTS, TOTAL_LAPS } from './settings.js';
 
-function placeCarAt(car, frac, lateral, speed) {
-  const p = pointAt(frac * circuitLength);
-  const nx = Math.cos(p.angle + Math.PI / 2);
-  const ny = Math.sin(p.angle + Math.PI / 2);
-  car.x = p.x + nx * lateral;
-  car.y = p.y + ny * lateral;
-  car.angle = p.angle;
-  car.vx = Math.cos(p.angle) * speed;
-  car.vy = Math.sin(p.angle) * speed;
-  car.speed = speed;
-  car.sample = nearestSample(car.x, car.y, 0).index;
-  car.s = frac * circuitLength;
-  car.lastS = car.s;
-  car.prevS = car.s;
-  car.spinning = 0;
-  car.boosting = false;
+function settleCars(game, arcs, laterals, speeds) {
+  game.cars.forEach((car, i) => {
+    car.vf = speeds[i];
+    car.vl = 0;
+    car.spin = 0;
+    car.boosting = false;
+    placeAtArc(car, arcs[i], laterals[i]);
+    car._lastSample = car.sample;
+    car.race = arcs[i] + circuit.length;
+    car.laps = 0;
+    car.lapStart = 0;
+    car.lapTimes = [];
+    car.bestLap = null;
+    car.finished = false;
+    car.finishTime = null;
+  });
 }
 
-function setLap(car, lap, raceTime) {
-  car.lap = lap;
-  car.lapStart = raceTime - 24;
-  car.lapTimes = lap > 1 ? [47.2, 45.8].slice(0, lap - 1) : [];
-  car.bestLap = car.lapTimes.length ? Math.min(...car.lapTimes) : null;
+function freeze(game) {
+  game.frozen = true;
+  game.camera.x = game.cars[0].x;
+  game.camera.y = game.cars[0].y;
+  game.clampCamera();
 }
 
-export function stageShot(state, name) {
-  const player = state.player;
-  const rivals = state.cars.filter((c) => c !== player);
-  state.particles = [];
-  state.skids = [];
-  state.banner = null;
-  state.bannerLife = 0;
-  state.frozen = true; // the staged scene never advances
-
+export function applyShot(game, name) {
+  const L = circuit.length;
+  game.resetWorld(1);
   if (name === 'start') {
-    // The grid at the start line, lights green, cars launching.
-    state.phase = 'countdown';
-    state.countdownStep = 3;
-    state.countdownT = 0;
-    state.raceTime = 0;
-    state.cars.forEach((car, i) => {
-      const pose = gridSlot(i);
-      car.x = pose.x;
-      car.y = pose.y;
-      car.angle = pose.angle;
-      car.speed = 140 + i * 20;
-      car.vx = Math.cos(pose.angle) * car.speed;
-      car.vy = Math.sin(pose.angle) * car.speed;
-      car.sample = nearestSample(car.x, car.y, 0).index;
-      car.s = 0;
-      car.lastS = 0;
-      car.prevS = 0;
-      car.lap = 1;
-    });
-    state.camera.x = player.x + 300;
-    state.camera.y = player.y - 30;
-    state.camera.scale = 0.85;
-    state.banner = 'GO!';
-    state.bannerLife = 1;
-  } else if (name === 'race') {
-    // Lap 2, flat out on the back straight, boost lit, rivals on the bumper.
-    state.phase = 'racing';
-    state.raceTime = 68.4;
-    setLap(player, 2, 68.4);
-    placeCarAt(player, 0.55, -18, 520);
-    player.boosting = true;
-    player.boost = 62;
-    rivals.forEach((car, i) => {
-      setLap(car, 2, 68.4);
-      placeCarAt(car, 0.55 - 0.025 - i * 0.025, 30 - i * 26, 470 - i * 18);
-    });
-    state.camera.x = player.x + 140;
-    state.camera.y = player.y;
-    state.camera.scale = 0.92;
-  } else if (name === 'drift') {
-    // The hairpin: player sliding through with skid marks, oil ahead.
-    state.phase = 'racing';
-    state.raceTime = 41.7;
-    setLap(player, 2, 41.7);
-    placeCarAt(player, 0.34, 12, 380);
-    player.drifting = true;
-    player.angle += 0.5; // nose pointed into the slide
-    player.boost = 38;
-    rivals.forEach((car, i) => {
-      setLap(car, 2, 41.7);
-      placeCarAt(car, 0.34 - 0.025 - i * 0.025, -24 + i * 26, 340 - i * 15);
-    });
-    // Skid marks trailing behind the player, two wheel lines along the road.
+    // The grid at the chequered line, the lights just gone green.
+    game.cars.forEach((car) => placeOnGrid(car, game.cars.length));
+    game.cars[0].vf = 110;
+    game.state = 'countdown';
+    game.countT = 0;
+    game.goT = 0.5;
+    game.raceTime = 0;
+    freeze(game);
+    return true;
+  }
+  if (name === 'race') {
+    // Lap 2, the field bunched through the top sweeper, Nova leading
+    // the pack with the boost burning.
+    const s = L * 0.56;
+    settleCars(game, [s, s - 70, s - 160, s - 260], [-30, 34, -44, 40], [415, 398, 372, 405]);
+    game.cars[0].boosting = true;
+    game.cars[0].boost = 62;
+    game.cars.forEach((car) => { car.laps = 1; });
+    game.raceTime = 68.4;
+    game.state = 'racing';
+    game.skidMarks.push({ x: game.cars[0].x - 120, y: game.cars[0].y + 30, angle: game.cars[0].heading, life: 0.8 });
+    freeze(game);
+    return true;
+  }
+  if (name === 'drift') {
+    // Lap 2, the hairpin: Nova sliding round with the tail out, the
+    // skid marks tracing the corner behind.
+    const s = L * 0.369;
+    settleCars(game, [s, s - 80, s - 170, s - 260], [10, -30, 36, -40], [305, 288, 275, 260]);
+    game.cars[0].vl = 150;
+    game.cars[0].drifting = true;
+    game.cars[0].boost = 30;
+    game.cars.forEach((car) => { car.laps = 1; });
+    game.raceTime = 41.7;
+    game.state = 'racing';
     for (let i = 0; i < 16; i++) {
-      const back = pointAt(player.s - 20 - i * 14);
-      const px = Math.cos(back.angle + Math.PI / 2);
-      const py = Math.sin(back.angle + Math.PI / 2);
-      const dx = Math.cos(back.angle);
-      const dy = Math.sin(back.angle);
-      for (const side of [-10, 10]) {
-        state.skids.push({
-          x1: back.x + px * side,
-          y1: back.y + py * side,
-          x2: back.x + px * side - dx * 14,
-          y2: back.y + py * side - dy * 14,
-          life: 1 - i * 0.05,
-        });
-      }
+      const spot = circuit.pointAt(s - 50 - i * 30);
+      const nx = -Math.sin(spot.angle);
+      const ny = Math.cos(spot.angle);
+      // Just outside the player's line, so the chasing rivals don't
+      // drive over the marks and hide them.
+      game.skidMarks.push({
+        x: spot.x + nx * (70 + i * 0.8),
+        y: spot.y + ny * (70 + i * 0.8),
+        angle: spot.angle,
+        life: 1 - i * 0.045,
+      });
     }
-    state.camera.x = 1750;
-    state.camera.y = player.y + 60;
-    state.camera.scale = 0.75;
-  } else if (name === 'finish') {
-    // The chequered flag: results panel over the finish straight.
-    state.phase = 'finished';
-    state.raceTime = 142.35;
-    setLap(player, 3, 142.35);
-    player.lapTimes = [47.2, 45.8, 49.35];
-    player.bestLap = 45.8;
-    player.score = 5400;
-    player.place = 1;
-    placeCarAt(player, 0.015, -20, 0);
-    rivals.forEach((car, i) => {
-      placeCarAt(car, 0.02 + i * 0.01, 24 - i * 20, 0);
-      car.finishTime = 144.1 + i * 2.3;
-    });
-    state.results = {
-      place: 1,
-      totalTime: 142.35,
+    freeze(game);
+    return true;
+  }
+  if (name === 'finish') {
+    // The chequered flag taken: Nova wins, the panel tells the story.
+    game.cars.forEach((car) => placeOnGrid(car, game.cars.length));
+    game.cars[0].vf = 0;
+    game.state = 'finished';
+    game.raceTime = 142.35;
+    game.results = {
+      finalTime: 142.35,
       bestLap: 45.8,
       score: 5400,
-      standings: [
-        { name: 'Nova', time: 142.35 },
-        { name: 'Vega', time: 144.1 },
-        { name: 'Orion', time: 146.4 },
-        { name: 'Lyra', time: 148.9 },
-      ],
+      standings: game.cars.map((car, i) => ({
+        car,
+        place: i + 1,
+        time: 142.35 + i * 1.75,
+      })),
     };
-    state.camera.x = player.x + 100;
-    state.camera.y = player.y;
-    state.camera.scale = 0.8;
+    game.cars.forEach((car, i) => {
+      car.laps = TOTAL_LAPS;
+      car.finished = true;
+      car.finishTime = 142.35 + i * 1.75;
+    });
+    game.playerPlace = 1;
+    game.camera.x = game.cars[0].x;
+    game.camera.y = game.cars[0].y;
+    game.clampCamera();
+    game.frozen = true;
+    return true;
   }
-  // Places from progress, so the HUD matches the picture.
-  const ranked = state.cars.slice().sort((a, b) => {
-    const pa = (a.lap - 1) * circuitLength + a.s;
-    const pb = (b.lap - 1) * circuitLength + b.s;
-    return pb - pa;
-  });
-  ranked.forEach((car, i) => { car.place = i + 1; });
-  state.shotReady = true;
+  return false;
 }
 
-export { RACE };
+// Score for a finished race, from the player's result. Shared by the
+// live finish and the staged finish shot.
+export function scoreRace(player, place, bestLap) {
+  const placePoints = [POINTS.win, POINTS.second, POINTS.third, POINTS.fourth][place - 1] || 0;
+  const lapBonus = bestLap !== null && bestLap < 47 ? POINTS.bestLapBonus : 0;
+  return placePoints + player.stars * POINTS.star + lapBonus;
+}
