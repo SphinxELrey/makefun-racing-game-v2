@@ -5,6 +5,7 @@
 
 import { ROAD_HALF, STAR_COUNT, SLICK_COUNT, TREE_COUNT, WORLD } from './settings.js';
 import { circuit } from './circuit.js';
+import { pitGeometry, PIT } from './pitlane.js';
 
 function pointOffset(arc, lateral) {
   const spot = circuit.pointAt(arc);
@@ -75,12 +76,16 @@ export function buildTyres(rng) {
 }
 
 // Floodlight poles: one every stretch of road, alternating sides, each
-// with a warm head that glows over the asphalt.
+// with a warm head that glows over the asphalt. A pole on the pit side
+// of the main straight would stand in the lane, so those poles step out
+// past its outer edge instead.
 export function buildLights() {
   const lights = [];
+  const g = pitGeometry();
   let side = 1;
   for (let s = 320; s < circuit.length; s += 640) {
-    const p = pointOffset(s, side * (ROAD_HALF + 52));
+    const inPitWindow = side === 1 && s >= g.entry && s <= g.exit;
+    const p = pointOffset(s, inPitWindow ? PIT.offset + 65 : side * (ROAD_HALF + 52));
     lights.push({ x: p.x, y: p.y });
     side = -side;
   }
