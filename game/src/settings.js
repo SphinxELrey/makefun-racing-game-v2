@@ -23,6 +23,49 @@ export const TRACK_POINTS = [
 // The grandstand strip sits on the infield side of the main straight.
 export const GRANDSTAND = { x: 1910, y: 2170, w: 1520, h: 195, angle: 0.005 };
 
+// Harbour Loop: the second circuit — tighter and twistier than the
+// Starlight Circuit. A serpentine: the main straight runs east into a
+// left hairpin, the next leg runs west through a flicking chicane,
+// another left hairpin sends it east again, a third hairpin climbs to
+// the top straight, and the harbour-side drop down the left edge
+// brings it home. Four stacked legs, each on its own band of the
+// world, so no leg ever runs beside another.
+export const TRACK_POINTS_HARBOUR = [
+  [700, 2500], [1400, 2520], [2100, 2490],
+  [2600, 2400], [2880, 2220], [2960, 1980],
+  [2750, 1780], [2400, 1760], [2150, 1900],
+  [1850, 1720], [1550, 1900], [1250, 1760],
+  [1000, 1850], [850, 1680], [900, 1450],
+  [1200, 1380], [1800, 1420], [2400, 1380],
+  [2900, 1420], [3250, 1250], [3350, 1000],
+  [3200, 820], [2850, 760], [2200, 700],
+  [1600, 800], [1000, 720], [650, 850],
+  [480, 1200], [450, 1750], [500, 2200],
+];
+
+// The harbour grandstand sits on the infield side of the Harbour Loop's
+// main straight, between it and the chicane leg above it.
+export const GRANDSTAND_HARBOUR = { x: 1700, y: 2200, w: 1300, h: 130, angle: 0.005 };
+
+// The circuit catalogue: every layout the title screen can pick, in
+// selection order. Index 0 is the original Starlight Circuit.
+export const CIRCUITS = [
+  {
+    id: 'starlight',
+    name: 'STARLIGHT CIRCUIT',
+    tagline: 'Long straights, a tight hairpin and fast S-curves.',
+    points: TRACK_POINTS,
+    grandstand: GRANDSTAND,
+  },
+  {
+    id: 'harbour',
+    name: 'HARBOUR LOOP',
+    tagline: 'Tight hairpins, a flicking chicane and short, punchy straights.',
+    points: TRACK_POINTS_HARBOUR,
+    grandstand: GRANDSTAND_HARBOUR,
+  },
+];
+
 export const CAR = {
   length: 92,
   width: 48,
