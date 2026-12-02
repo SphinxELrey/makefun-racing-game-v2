@@ -1,0 +1,54 @@
+# Starlight Grand Prix
+
+[![make.fun](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/c/best-racing-game-20261202-2000)
+[![rank](https://make.fun/badge/best-racing-game-20261202-2000/SphinxELrey/makefun-racing-game-v2/rank.svg)](https://make.fun/c/best-racing-game-20261202-2000?ref=71s0vnnx)
+[![reward](https://make.fun/badge/best-racing-game-20261202-2000/SphinxELrey/makefun-racing-game-v2/reward.svg)](https://make.fun/c/best-racing-game-20261202-2000?ref=71s0vnnx)
+
+A photorealistic night race for the [make.fun best racing game bounty](https://make.fun/c/best-racing-game-20261202-2000): a complete, original top-down 2D racing game that plays offline in a desktop browser from its own static files.
+
+You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a floodlit night circuit against three rivals — Vega, Orion and Lyra — each with their own paint, racing line and temperament. Brake early for the hairpin, grab boost stars, dodge the oil slicks, and hold the field close all the way to the chequered flag.
+
+## How to play
+
+- **↑ / W** accelerate, **↓ / S** brake and reverse
+- **← → / A D** steer (steer hard at speed to drift)
+- **Space** boost (uses the boost meter; refill it with boost stars)
+- **Enter** start the race, **R** restart, **P** pause, **M** mute
+
+## What's in the race
+
+- A closed circuit with a long main straight, a tight hairpin, S-curves and a sweeper, photographed in a realistic night style: real asphalt and grass textures, photo cars, a photo grandstand and photo trees under warm floodlights
+- 3 laps, live lap counter, speed readout in km/h, position (1st–4th), race time, best lap and a minimap
+- Boost stars that refill the boost meter, oil slicks that spin you out, tyre stacks guarding the corners
+- Rival AI that follows its own racing line, brakes for corners and rubber-bands to keep the field close
+- A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
+- Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
+
+## Run it
+
+Serve `game/` with any static server and open `game/index.html` in a desktop browser:
+
+```
+node /tmp/serve.mjs   # serves game/ on http://localhost:8080
+```
+
+No build step, no network requests, no libraries — just the files under `game/`.
+
+## Layout
+
+- `game/index.html` — the page and canvas
+- `game/src/settings.js` — tuning, circuit shape, drivers, scoring
+- `game/src/circuit.js` — the circuit spline and all position-on-track math
+- `game/src/vehicle.js` — car physics, collisions, lap crossing
+- `game/src/opponents.js` — rival drivers: racing lines, braking, rubber-banding
+- `game/src/hazards.js` — boost stars, oil slicks, tyre stacks
+- `game/src/sound.js` — synthesised engine, effects and music
+- `game/src/controls.js` — keyboard input
+- `game/src/assets.js` — photo asset loading, car sprite masks and liveries
+- `game/src/paint.js` — all canvas drawing: photo world, cars, HUD, screens
+- `game/src/stage.js` — staged screenshot scenes (`?shot=start|race|drift|finish`)
+- `game/src/rng.js` — seeded RNG for deterministic scenes
+- `game/src/game.js` — game loop and race state
+- `game/assets/*.jpg` — original photographic art made for this game
+- `main.ts` — the entry program: copies `game/` and `screenshots/` and writes the dossier
+- `vendor/makefun-game.ts` — the kit's dossier library, unchanged
