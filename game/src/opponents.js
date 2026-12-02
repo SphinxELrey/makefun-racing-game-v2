@@ -1,86 +1,66 @@
-// Rival drivers: each follows the centreline on its own racing line, brakes
-// early for corners, and rubber-bands gently so the field stays close for a
-// whole race instead of spreading out.
+// Rival drivers: each one chases a point ahead of itself on its own
+// racing line, brakes for corners by their radius, and rubber-bands
+// gently so the field never strings out. The same function also drives
+// the player car in autopilot mode, which is how the game is playtested.
 
-import { CAR } from './settings.js';
-import { sampleAt, circuitLength } from './circuit.js';
+import { clamp, circuit, wrapAngle } from './circuit.js';
 
-// How far ahead a rival aims, in centreline samples.
-function lookahead(car) {
-  return Math.round(16 + Math.abs(car.speed) * 0.045);
+// How far ahead a rival looks, and how it picks a cornering speed from
+// the road's curvature: a corner of radius r is taken at about
+// sqrt(lateral grip * r), clamped to a sensible band.
+function cornerSpeed(curvature, skill) {
+  const k = Math.abs(curvature);
+  const radius = 1 / Math.max(k, 0.0004);
+  return clamp(Math.sqrt(920 * radius), 245, 645) * skill;
 }
 
-// The sharpest bend coming up in the next stretch, as an absolute angle.
-function bendAhead(car, span) {
-  let worst = 0;
-  for (let k = 0; k < span; k += 4) {
-    const c = Math.abs(sampleAt(car.sample + k).bend);
-    if (c > worst) worst = c;
+export function driveRival(car, player, dt) {
+  const lookAhead = 150 + Math.max(0, car.vf) * 0.42;
+  const target = circuit.pointAt(car.arc + lookAhead);
+  // Slide the target sideways onto this driver's preferred line.
+  const nx = -Math.sin(target.angle);
+  const ny = Math.cos(target.angle);
+  const tx = target.x + nx * car.driver.line;
+  const ty = target.y + ny * car.driver.line;
+
+  const desired = Math.atan2(ty - car.y, tx - car.x);
+  const steer = clamp(wrapAngle(desired - car.heading) * 2.4, -1, 1);
+
+  // Brake for the corner coming up, not the one already under the nose.
+  const coming = circuit.curvatureAt(car.arc + 280);
+  let targetSpeed = cornerSpeed(coming, car.driver.skill);
+
+  // Rubber-banding: a rival far behind the player hurries, one far ahead
+  // eases off, so the field stays close for a whole race.
+  if (player && player !== car) {
+    const gap = player.race - car.race;
+    if (gap > 450) targetSpeed *= 1.09;
+    else if (gap < -450) targetSpeed *= 0.94;
   }
-  return worst;
+
+  const up = car.vf < targetSpeed;
+  const down = car.vf > targetSpeed + 40;
+  const straight = Math.abs(coming) < 0.0006;
+  const boost = straight && car.boost > 85 && car.vf > 380;
+  return { up, down, steer, boost };
 }
 
-function angleDiff(a, b) {
-  let d = a - b;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
-
-// One rival's control input for this step. `playerProgress` is the player's
-// lap * circuitLength + s, used for rubber-banding. `oil` is the list of oil
-// slicks, which the rival steers around when one lies on its line.
-export function driveOpponent(car, playerProgress, oil) {
-  const aim = sampleAt(car.sample + lookahead(car));
-  const nx = Math.cos(aim.angle + Math.PI / 2);
-  const ny = Math.sin(aim.angle + Math.PI / 2);
-  let tx = aim.x + nx * car.line;
-  let ty = aim.y + ny * car.line;
-  // Dodge an oil slick sitting on the aim point: push the target away from it.
-  if (oil) {
-    for (const slick of oil) {
-      const d = Math.hypot(tx - slick.x, ty - slick.y);
-      if (d < 120 && d > 1) {
-        tx += ((tx - slick.x) / d) * 70;
-        ty += ((ty - slick.y) / d) * 70;
-      }
+// The player's autopilot: same racing line, but it chases the car ahead
+// instead of rubber-banding to itself.
+export function driveAutopilot(car, rivals) {
+  const input = driveRival(car, null, 0);
+  // Overtake bias: aim a little to the side of the car directly ahead.
+  let nearest = null;
+  let nearestGap = Infinity;
+  for (const other of rivals) {
+    const gap = other.race - car.race;
+    if (gap > 0 && gap < nearestGap) {
+      nearestGap = gap;
+      nearest = other;
     }
   }
-  const wantAngle = Math.atan2(ty - car.y, tx - car.x);
-  const diff = angleDiff(wantAngle, car.angle);
-  const steer = Math.max(-1, Math.min(1, diff * 2.4));
-
-  // Corners reward braking early: the sharper the bend ahead, the slower
-  // the target speed. A rival that misses the braking point runs wide.
-  const bend = bendAhead(car, 60);
-  let target = CAR.maxSpeed * car.skill * (1 - Math.min(0.55, bend * 0.85));
-  if (car.offRoad) target = Math.min(target, CAR.offRoadMaxSpeed * 0.9);
-
-  // Rubber-band: a rival left behind finds a little extra pace, one pulling
-  // away eases off, so the field stays close for the whole race.
-  const myProgress = (car.lap - 1) * circuitLength + car.s;
-  const gap = playerProgress - myProgress;
-  if (gap > 500) target *= 1.09;
-  else if (gap > 200) target *= 1.04;
-  else if (gap < -500) target *= 0.93;
-  else if (gap < -200) target *= 0.97;
-
-  const speed = Math.abs(car.speed);
-  const throttle = speed < target ? 1 : 0;
-  const brake = speed > target * 1.12 || (bend > 0.5 && speed > 380) ? 1 : 0;
-  const boost = car.boost > 90 && bend < 0.12 && speed > 320;
-
-  return { throttle, brake, steer, boost };
-}
-
-// Re-seed a rival after a spin so it rejoins the road instead of circling.
-export function recoverOpponent(car) {
-  const near = sampleAt(car.sample);
-  car.x = near.x;
-  car.y = near.y;
-  car.angle = near.angle;
-  car.vx = 0;
-  car.vy = 0;
-  car.speed = 120;
-  car.spinning = 0;
+  if (nearest && nearestGap < 260) {
+    input.steer = clamp(input.steer + (nearest.x < car.x ? 0.35 : -0.35) * 0.4, -1, 1);
+  }
+  return input;
 }
