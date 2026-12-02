@@ -11,6 +11,7 @@
 
 import { CAR, ROAD_HALF } from './settings.js';
 import { circuit, clamp } from './circuit.js';
+import { pitAt, pitVerge, PIT } from './pitlane.js';
 
 export function makeVehicle(driver, gridSlot) {
   return {
@@ -42,6 +43,7 @@ export function makeVehicle(driver, gridSlot) {
     drifting: false,
     braking: false,
     offTrack: false,
+    inPit: false,
     scraped: false,
     boost: 0,
     boosting: false,
@@ -82,6 +84,7 @@ export function placeOnGrid(car, totalCars) {
   car.spin = 0;
   car.boost = 60;
   car.boosting = false;
+  car.inPit = false;
   car.braking = false;
   car.stars = 0;
   car.slicksHit = 0;
@@ -140,7 +143,10 @@ export function stepVehicle(car, input, dt) {
   const near = circuit.nearest(car.x, car.y, car.sample);
   car.sample = near.index;
   car.arc = near.s;
-  car.offTrack = Math.abs(near.lateral) > ROAD_HALF - 6;
+  // The pit lane is road too: a car in the lane is on track, not off it.
+  const pit = pitAt(near.s, near.lateral);
+  car.inPit = pit.in;
+  car.offTrack = Math.abs(near.lateral) > ROAD_HALF - 6 && !pit.in;
 
   const topSpeed = car.driver.skill * CAR.topSpeed;
   const boosting = input.boost && car.boost > 0 && vf > 60;
@@ -162,6 +168,9 @@ export function stepVehicle(car, input, dt) {
   vf -= vf * Math.abs(vf) * 0.00012 * dt;
   if (car.offTrack) vf -= vf * 0.85 * dt;
   vf = clamp(vf, -CAR.reverseTop, cap);
+  // The pit limiter: a car arriving hot is hauled down to the lane's
+  // speed limit over a few frames, never clamped to it in one step.
+  if (pit.in && vf > PIT.limit) vf = Math.max(PIT.limit, vf - PIT.brake * dt);
   car.boosting = boosting;
 
   // Steering: the nose turns faster at moderate speed, less at a crawl
@@ -187,17 +196,20 @@ export function stepVehicle(car, input, dt) {
   car.x += car.vx * dt;
   car.y += car.vy * dt;
 
-  // The verge: past it, push the car back onto the road and scrape speed.
+  // The verge: past it, push the car back and scrape speed. Inside the
+  // pit window the verge is the lane's outer edge, not the road's, so a
+  // car can run the whole lane without being shoved back onto the road.
   const after = circuit.nearest(car.x, car.y, car.sample);
   car.sample = after.index;
   car.arc = after.s;
+  const verge = pitVerge(after.s, after.lateral);
   car.scraped = false;
-  if (Math.abs(after.lateral) > ROAD_HALF + 24) {
+  if (Math.abs(after.lateral) > verge) {
     const side = Math.sign(after.lateral);
     const nx = -after.ty;
     const ny = after.tx;
-    car.x = after.px + nx * side * (ROAD_HALF + 24);
-    car.y = after.py + ny * side * (ROAD_HALF + 24);
+    car.x = after.px + nx * side * verge;
+    car.y = after.py + ny * side * verge;
     const outward = car.vx * nx * side + car.vy * ny * side;
     if (outward > 0) {
       car.vx -= nx * side * outward * 1.4;
