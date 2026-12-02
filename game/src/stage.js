@@ -8,6 +8,7 @@ import { circuit } from './circuit.js';
 import { placeAtArc, placeOnGrid } from './vehicle.js';
 import { POINTS, TOTAL_LAPS } from './settings.js';
 import { ghostPoseAt, ghostTimeAtArc } from './ghost.js';
+import { makeChampionship } from './championship.js';
 
 function settleCars(game, arcs, laterals, speeds) {
   game.cars.forEach((car, i) => {
@@ -143,6 +144,55 @@ export function applyShot(game, name) {
     game.ghostPose = ghostPoseAt(ghost, lapTime);
     game.delta = lapTime - ghostTimeAtArc(ghost, playerLapArc);
     freeze(game);
+    return true;
+  }
+  if (name === 'champ') {
+    // The champion crowned: Nova takes the third race and the season.
+    // The table is built from three real rounds — Starlight, Harbour,
+    // Starlight — with every round's 10 · 6 · 4 · 2 points adding up:
+    // Nova 10 + 6 + 10 = 26, Vega 6 + 10 + 6 = 22, Orion 4 + 2 + 4 =
+    // 10, Lyra 2 + 4 + 2 = 8, so the arithmetic on screen is exact.
+    game.mode = 'champ';
+    game.resetWorld(1);
+    const champ = makeChampionship();
+    champ.round = 2;
+    champ.points = { nova: 26, vega: 22, orion: 10, lyra: 8 };
+    champ.wins = { nova: 2, vega: 1, orion: 0, lyra: 0 };
+    champ.racePoints = [
+      { nova: 10, vega: 6, orion: 4, lyra: 2 },
+      { vega: 10, nova: 6, lyra: 4, orion: 2 },
+      { nova: 10, vega: 6, orion: 4, lyra: 2 },
+    ];
+    champ.champion = 'nova';
+    game.championship = champ;
+    game.cars.forEach((car) => placeOnGrid(car, game.cars.length));
+    game.cars[0].vf = 0;
+    game.state = 'finished';
+    game.raceTime = 138.42;
+    game.results = {
+      mode: 'champ',
+      finalTime: 138.42,
+      bestLap: 44.9,
+      score: 5400,
+      racePoints: { nova: 10, vega: 6, orion: 4, lyra: 2 },
+      championship: champ,
+      champRound: 2,
+      standings: game.cars.map((car, i) => ({
+        car,
+        place: i + 1,
+        time: 138.42 + i * 1.9,
+      })),
+    };
+    game.cars.forEach((car, i) => {
+      car.laps = TOTAL_LAPS;
+      car.finished = true;
+      car.finishTime = 138.42 + i * 1.9;
+    });
+    game.playerPlace = 1;
+    game.camera.x = game.cars[0].x;
+    game.camera.y = game.cars[0].y;
+    game.clampCamera();
+    game.frozen = true;
     return true;
   }
   if (name === 'finish') {
