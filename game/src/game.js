@@ -17,6 +17,7 @@ import { Keys, readDrive } from './controls.js';
 import { Painter } from './paint.js';
 import { WetWeather } from './weather.js';
 import { applyShot, scoreRace } from './stage.js';
+import { loadBestLap, saveBestLap, makeRecording, recordSample, ghostPoseAt, makeGhostMatcher, matchGhostSample } from './ghost.js';
 
 const params = new URLSearchParams(window.location.search);
 const SHOT = params.get('shot');
@@ -44,6 +45,21 @@ class Game {
     // Circuit, 1 is Harbour Loop. The ?circuit=2 query picks Harbour
     // Loop straight away, for screenshots and playtests.
     this.circuitIndex = 0;
+    // Race mode: 'race' is the normal three-rival race (the default),
+    // 'trial' is a solo time trial against the clock and the best-lap
+    // ghost. The ?mode=trial query picks time trial straight away.
+    this.mode = 'race';
+    // Time-trial state: the stored best lap for this circuit, the ghost
+    // replaying it this run, the lap being recorded, the live delta in
+    // seconds (negative means ahead of the ghost) and whether this run
+    // has already beaten the best lap.
+    this.ghost = null;
+    this.ghostBest = null;
+    this.ghostPose = null;
+    this.delta = null;
+    this.newBest = false;
+    this.recording = makeRecording();
+    this.ghostMatcher = makeGhostMatcher();
     this.pickupRng = makeRng(99);
     this.skidMarks = [];
     this.particles = [];
@@ -65,6 +81,7 @@ class Game {
     this.painter = new Painter(this.canvas, this.assets);
     const circuitParam = params.get('circuit');
     if (circuitParam === '2' || circuitParam === 'harbour') this.circuitIndex = 1;
+    if (params.get('mode') === 'trial') this.mode = 'trial';
     this.resetWorld(1);
     if (SHOT) applyShot(this, SHOT);
     this._lastFrame = performance.now();
@@ -92,6 +109,9 @@ class Game {
       car.gridSlot = gridOrder[i];
     });
     this.cars.forEach((car) => placeOnGrid(car, this.cars.length));
+    // Time trial is a solo run: the rivals stay in the paddock, and
+    // the player races the clock and the ghost instead.
+    if (this.mode === 'trial') this.cars = this.cars.slice(0, 1);
     this.stars = buildStars(rng);
     this.slicks = buildSlicks(rng);
     this.trees = buildTrees(rng);
@@ -110,6 +130,16 @@ class Game {
     this.paused = false;
     this.frozen = false;
     this.finishSlowdown = 0;
+    // A fresh world means a fresh ghost: nothing from a previous run
+    // leaks into the title screen or the next race. The stored best
+    // lap is reloaded when a trial actually starts.
+    this.ghost = null;
+    this.ghostBest = null;
+    this.ghostPose = null;
+    this.delta = null;
+    this.newBest = false;
+    this.recording = makeRecording();
+    this.ghostMatcher = makeGhostMatcher();
     const start = circuit.pointAt(circuit.length - 120);
     this.camera.x = start.x;
     this.camera.y = start.y;
@@ -143,12 +173,30 @@ class Game {
     this.resetWorld(1);
   }
 
+  // Flip between the normal race and the solo time trial from the
+  // title screen, and rebuild the world on the new mode: the rivals
+  // join or leave the grid with it.
+  toggleMode() {
+    this.mode = this.mode === 'trial' ? 'race' : 'trial';
+    this.resetWorld(1);
+  }
+
   startRace() {
     this.sound.unlock();
     this.resetWorld(1);
     this.state = 'countdown';
     this.countT = 3;
     this.lastBeep = 4;
+    if (this.mode === 'trial') {
+      // The ghost for this run is the best lap already stored for this
+      // circuit, frozen at the start: beating it mid-run does not
+      // change the car being chased until the next run.
+      this.ghostBest = loadBestLap(circuit.id);
+      this.ghost = this.ghostBest;
+    } else {
+      this.ghost = null;
+      this.ghostBest = null;
+    }
   }
 
   frame(dt) {
@@ -176,6 +224,8 @@ class Game {
       if (this.keys.wasPressed('ArrowRight')) this.switchCircuit(this.circuitIndex + 1);
       if (this.keys.wasPressed('Digit1')) this.switchCircuit(0);
       if (this.keys.wasPressed('Digit2')) this.switchCircuit(1);
+      // T flips between the normal race and the solo time trial.
+      if (this.keys.wasPressed('KeyT')) this.toggleMode();
       if (this.keys.wasPressed('Enter')) this.startRace();
       // Slow drift of the camera over the start line while waiting.
       const start = circuit.pointAt(circuit.length - 120);
@@ -238,6 +288,7 @@ class Game {
       const crossed = trackProgress(car, this.raceTime, TOTAL_LAPS, circuit.length);
       for (const lap of crossed) {
         if (car === player && lap.lap === TOTAL_LAPS - 1) this.finalLapT = 2.5;
+        if (car === player && this.mode === 'trial') this.onPlayerLapCrossed(lap);
         if (car === player && lap.lap === TOTAL_LAPS) this.finishRace();
       }
       // Pickups and hazards.
@@ -271,6 +322,25 @@ class Game {
 
     updateStars(this.stars, this.pickupRng, dt);
     this.updateMarksAndParticles(dt, player, input);
+
+    // Time trial: record this lap's line, and work out where the ghost
+    // is and how the player stands against it, every frame. The ghost
+    // pose is replayed by lap time; the delta is matched by position,
+    // so a snap in the car's track position can never spike it.
+    if (this.mode === 'trial' && this.state === 'racing') {
+      const lapTime = this.raceTime - player.lapStart;
+      const lapArc = clamp(player.race - (player.startRace + player.laps * circuit.length), 0, circuit.length);
+      recordSample(this.recording, lapTime, lapArc, player.x, player.y, player.heading);
+      if (this.ghost) {
+        this.ghostPose = ghostPoseAt(this.ghost, lapTime);
+        // Ahead is negative: the player's lap time minus the ghost's
+        // lap time at the same point on the track.
+        this.delta = lapTime - matchGhostSample(this.ghost, this.ghostMatcher, player.x, player.y);
+      } else {
+        this.ghostPose = null;
+        this.delta = null;
+      }
+    }
 
     // Camera follows the player, smoothly.
     this.camera.x += (player.x - this.camera.x) * Math.min(1, dt * 5);
@@ -362,6 +432,28 @@ class Game {
     this.particles = this.particles.filter((p) => p.life > 0);
   }
 
+  // A lap crossed in time trial: close its recording at the line, and
+  // if it beats the stored best for this circuit, keep it as the ghost
+  // the next run chases. The next lap starts a fresh recording.
+  onPlayerLapCrossed(lap) {
+    const player = this.cars[0];
+    const rec = this.recording;
+    rec.t.push(lap.time);
+    rec.arc.push(circuit.length);
+    rec.x.push(player.x);
+    rec.y.push(player.y);
+    rec.heading.push(player.heading);
+    const best = this.ghostBest ? this.ghostBest.time : Infinity;
+    if (lap.time < best) {
+      saveBestLap(circuit.id, lap.time, rec);
+      this.ghostBest = loadBestLap(circuit.id);
+      this.newBest = true;
+    }
+    this.recording = makeRecording();
+    // The ghost starts its lap over at the line, so the matcher does too.
+    this.ghostMatcher = makeGhostMatcher();
+  }
+
   finishRace() {
     const player = this.cars[0];
     player.finished = true;
@@ -382,6 +474,9 @@ class Game {
       .map((row, i) => ({ ...row, place: i + 1 }));
     const mine = standings.find((r) => r.car === player);
     this.results = {
+      mode: this.mode,
+      newBest: this.newBest,
+      lapTimes: player.lapTimes.slice(),
       finalTime: player.finishTime ?? this.raceTime,
       bestLap: player.bestLap,
       score: scoreRace(player, mine.place, player.bestLap),
