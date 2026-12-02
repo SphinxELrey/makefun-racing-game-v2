@@ -9,6 +9,7 @@ import { placeAtArc, placeOnGrid } from './vehicle.js';
 import { POINTS, TOTAL_LAPS } from './settings.js';
 import { ghostPoseAt, ghostTimeAtArc } from './ghost.js';
 import { makeChampionship } from './championship.js';
+import { pitGeometry, PIT } from './pitlane.js';
 
 function settleCars(game, arcs, laterals, speeds) {
   game.cars.forEach((car, i) => {
@@ -91,6 +92,23 @@ export function applyShot(game, name) {
         life: 1 - i * 0.045,
       });
     }
+    freeze(game);
+    return true;
+  }
+  if (name === 'pit') {
+    // Lap 2, in the pits: Nova crawling down the lane at the speed
+    // limit while the boost meter refills, the field streaming past on
+    // the main straight — the trade-off, in one frame. The player sits
+    // just past the PIT marking and sign, both still in the frame.
+    const g = pitGeometry();
+    const s = g.entry + 500;
+    settleCars(game, [s, s - 60, s + 140, s + 300], [PIT.offset, -30, 34, -44], [185, 425, 408, 392]);
+    const player = game.cars[0];
+    player.inPit = true;
+    player.boost = 34;
+    game.cars.forEach((car) => { car.laps = 1; });
+    game.raceTime = 71.2;
+    game.state = 'racing';
     freeze(game);
     return true;
   }
