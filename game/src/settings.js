@@ -1,104 +1,74 @@
-// Starlight Grand Prix — tuning, circuit shape and driver roster.
-// One file holds every number that shapes the race, so the rest of the code
-// reads as intent instead of magic constants.
+// Starlight Grand Prix — tuning and roster.
+//
+// One place for every number a designer would tweak: the world, the cars,
+// the drivers and the points. Nothing here knows about the canvas or the
+// browser; the other modules read these values and do the work.
 
-export const WORLD = {
-  width: 2600,
-  height: 1750,
-};
+export const WORLD = { width: 4600, height: 3000 };
+export const ROAD_HALF = 96;
+export const TOTAL_LAPS = 3;
+export const VIEW = { width: 1280, height: 720 };
 
-// The circuit: control points of a closed Catmull-Rom loop. The shape is a
-// long main straight along the bottom, a tight right-hand hairpin, a fast
-// climb to the top, S-curves across the top and a sweeping left side back
-// down — a silhouette you can recognise from a single screenshot.
-export const CIRCUIT_POINTS = [
-  [430, 1400],
-  [1000, 1440],
-  [1620, 1410],
-  [2080, 1260],
-  [2260, 940],
-  [2170, 600],
-  [1880, 420],
-  [1480, 360],
-  [1160, 470],
-  [880, 350],
-  [540, 430],
-  [350, 720],
-  [330, 1080],
+// The circuit, as control points for a closed Catmull-Rom loop. The list
+// runs from the start line on the main straight, down the long straight,
+// round the tight right-hand hairpin, across the top sweeper, through the
+// S-curves, and back down the left side to the line.
+export const TRACK_POINTS = [
+  [700, 2400], [1800, 2420], [3000, 2400], [3700, 2320],
+  [4050, 2050], [4100, 1650], [3950, 1250], [3600, 950],
+  [3000, 720], [2350, 640], [1750, 780], [1250, 620],
+  [700, 850], [480, 1300], [520, 1850], [600, 2150],
 ];
 
-export const ROAD = {
-  halfWidth: 80,
-  samples: 1500, // centreline samples around the loop
-};
+// The grandstand strip sits on the infield side of the main straight.
+export const GRANDSTAND = { x: 1910, y: 2170, w: 1520, h: 195, angle: 0.005 };
 
-export const RACE = {
-  laps: 3,
-  rivals: 3,
-  countdownSeconds: 3,
-  lightStepSeconds: 0.75,
-};
-
-// Player car physics. Speeds are px/s; the HUD shows speed * KMH as km/h.
 export const CAR = {
-  radius: 21,
+  length: 92,
+  width: 48,
+  radius: 27,
   accel: 430,
-  brake: 640,
-  reverseMax: 165,
-  maxSpeed: 545,
-  boostMaxSpeed: 730,
-  boostAccel: 920,
-  offRoadMaxSpeed: 255,
-  steerRate: 2.65, // radians per second at full lock, scaled by speed
-  grip: 6.2, // how fast velocity aligns to heading (higher = less slide)
-  driftGrip: 2.1, // grip while steering hard at speed
-  drag: 0.34, // per-second speed decay from air resistance
-  offRoadDrag: 1.7,
-  spinTime: 0.7, // seconds of lost control after an oil slick
-  boostDrain: 45, // boost meter points per second while boosting
-  boostGainStar: 45, // boost meter points per star pickup
+  brake: 980,
+  reverseTop: 175,
+  topSpeed: 565,
+  boostTop: 745,
+  boostAccel: 640,
+  steerRate: 2.55,
+  grip: 9.0,
+  driftGrip: 2.1,
+  offTrackTop: 330,
+  // Display speed is a fiction the HUD tells: pixels per second times this.
+  kmhPerPps: 0.45,
 };
 
-export const KMH = 0.36; // display speed = px/s * KMH
+export const BOOST = {
+  start: 60,
+  max: 100,
+  drain: 30,
+  regen: 2.5,
+  starGain: 38,
+};
 
-// The field: Nova drives the cyan car; each rival has its own paint, skill
-// and preferred line through the corners.
+// The field. Nova is the player; the other three are rivals. `hue` is the
+// hue-rotate applied to the photo car sprite for that driver's livery,
+// `line` is the lateral offset of their preferred racing line in pixels,
+// `skill` scales their cornering target speed.
 export const DRIVERS = [
-  { name: 'Nova', color: '#37c8ff', dark: '#0b6ea8', hue: 0, skill: 1.0, line: -12, player: true },
-  { name: 'Vega', color: '#ff4d8d', dark: '#a3134e', hue: 140, skill: 0.97, line: -34 },
-  { name: 'Orion', color: '#ffb02e', dark: '#a86a00', hue: 205, skill: 0.93, line: 30 },
-  { name: 'Lyra', color: '#7dff5e', dark: '#2f9e1e', hue: -60, skill: 0.89, line: 0 },
+  { id: 'nova', name: 'Nova', hue: 0, color: '#35c8ff', glow: '#2fb7ff', skill: 1.0, line: -34, temper: 'rookie charge' },
+  { id: 'vega', name: 'Vega', hue: 135, color: '#ff4d8d', glow: '#ff2f7e', skill: 1.015, line: 30, temper: 'late braker' },
+  { id: 'orion', name: 'Orion', hue: 200, color: '#ffb02e', glow: '#ff9d1b', skill: 0.99, line: 44, temper: 'smooth cruiser' },
+  { id: 'lyra', name: 'Lyra', hue: -55, color: '#4dff7a', glow: '#2fe65c', skill: 0.975, line: -46, temper: 'cautious rookie' },
 ];
 
-export const PICKUPS = {
-  stars: 8, // boost stars around the circuit
-  oil: 5, // oil slicks
-  starRespawnSeconds: 8,
-  starBoost: 45,
-};
-
-export const SCORE = {
-  lap: 500,
-  star: 100,
+export const POINTS = {
   win: 2000,
-  position: [1500, 1000, 600, 300], // by finishing place
-  bestLap: 400,
+  second: 1200,
+  third: 700,
+  fourth: 300,
+  star: 150,
+  bestLapBonus: 500,
 };
 
-export const VIEW = {
-  width: 1280,
-  height: 720,
-  raceZoom: 0.92, // camera zoom while racing
-  titleZoom: 0.42, // zoomed-out camera on the title screen
-};
-
-// Floodlight masts around the circuit: warm pools of light on the asphalt.
-export const FLOODLIGHTS = [
-  { x: 700, y: 1240 },
-  { x: 1400, y: 1260 },
-  { x: 2050, y: 1020 },
-  { x: 1960, y: 620 },
-  { x: 1200, y: 620 },
-  { x: 560, y: 900 },
-  { x: 560, y: 1250 },
-];
+export const STAR_COUNT = 12;
+export const SLICK_COUNT = 7;
+export const TREE_COUNT = 48;
