@@ -23,6 +23,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - Rival AI that follows its own racing line, brakes for corners and rubber-bands to keep the field close
 - Headlight beams and brake lights: every car throws a warm headlight cone onto the track ahead with a shimmering light pool, and red taillights that flare bright when the car brakes
 - A wet night track: light rain slants across the frame, droplets ripple on the asphalt, fast cars throw up a spray plume behind their rear tyres, and the floodlights and headlights shimmer back off the wet road
+- Two circuits on the title screen: the Starlight Circuit and the tighter, twistier Harbour Loop, with its own hairpins and chicane — pick with ← → or 1 / 2 before the race, and the laps, rivals, minimap and weather all follow the layout you pick
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
 
