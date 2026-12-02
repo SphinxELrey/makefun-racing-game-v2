@@ -63,8 +63,10 @@ export function applyShot(game, name) {
   }
   if (name === 'drift') {
     // Lap 2, the hairpin: Nova sliding round with the tail out, the
-    // skid marks tracing the corner behind.
-    const s = L * 0.369;
+    // skid marks tracing the corner behind. Each circuit's hairpin sits
+    // at its own arc fraction, so the shot sits on the tightest turn of
+    // whichever layout is being photographed.
+    const s = L * (circuit.index === 1 ? 0.38 : 0.369);
     settleCars(game, [s, s - 80, s - 170, s - 260], [10, -30, 36, -40], [305, 288, 275, 260]);
     game.cars[0].vl = 150;
     game.cars[0].drifting = true;
