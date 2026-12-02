@@ -1,102 +1,132 @@
-// Pickups and hazards on the circuit: boost stars to collect, oil slicks
-// to avoid, and tyre stacks guarding the corners. Placement is fixed by arc
-// fraction, so a staged screenshot always finds them in the same place.
+// Everything that sits on or beside the track: boost stars and oil
+// slicks on the road, tyre stacks guarding the corners, trees and
+// floodlights off it. All of it is placed from a seeded generator so a
+// given seed always builds the same circuit furniture.
 
-import { PICKUPS, CAR } from './settings.js';
-import { pointAt, circuitLength } from './circuit.js';
+import { ROAD_HALF, STAR_COUNT, SLICK_COUNT, TREE_COUNT, WORLD, GRANDSTAND } from './settings.js';
+import { circuit } from './circuit.js';
 
-const STAR_SPOTS = [
-  { at: 0.1, side: -42 },
-  { at: 0.22, side: 36 },
-  { at: 0.31, side: -32 },
-  { at: 0.44, side: 42 },
-  { at: 0.55, side: -36 },
-  { at: 0.63, side: 32 },
-  { at: 0.76, side: -42 },
-  { at: 0.88, side: 36 },
-];
-
-const OIL_SPOTS = [
-  { at: 0.16, side: 58 },
-  { at: 0.28, side: -60 },
-  { at: 0.48, side: 56 },
-  { at: 0.6, side: -58 },
-  { at: 0.84, side: 60 },
-];
-
-// Tyre stacks sit just inside the road edge at the sharpest corners.
-const TYRE_SPOTS = [
-  { at: 0.35, side: -60 },
-  { at: 0.36, side: -60 },
-  { at: 0.52, side: 60 },
-  { at: 0.53, side: 60 },
-  { at: 0.68, side: -60 },
-];
-
-function spotOnTrack(spot) {
-  const p = pointAt(spot.at * circuitLength);
-  const nx = Math.cos(p.angle + Math.PI / 2);
-  const ny = Math.sin(p.angle + Math.PI / 2);
-  return { x: p.x + nx * spot.side, y: p.y + ny * spot.side };
+function pointOffset(arc, lateral) {
+  const spot = circuit.pointAt(arc);
+  const nx = -Math.sin(spot.angle);
+  const ny = Math.cos(spot.angle);
+  return { x: spot.x + nx * lateral, y: spot.y + ny * lateral, angle: spot.angle };
 }
 
-export function makeHazards() {
-  return {
-    stars: STAR_SPOTS.map((spot) => ({
-      ...spotOnTrack(spot),
-      taken: false,
-      respawnAt: 0,
-    })),
-    oil: OIL_SPOTS.map((spot) => ({ ...spotOnTrack(spot) })),
-    tyres: TYRE_SPOTS.map((spot) => ({ ...spotOnTrack(spot), r: 22 })),
-  };
+// Boost stars: a dozen of them spread around the lap, always on the road.
+export function buildStars(rng) {
+  const stars = [];
+  for (let i = 0; i < STAR_COUNT; i++) {
+    const arc = ((i + 0.5) / STAR_COUNT) * circuit.length + rng.range(-140, 140);
+    const p = pointOffset(arc, rng.range(-58, 58));
+    stars.push({ x: p.x, y: p.y, arc, taken: false, respawn: 0, phase: rng.range(0, Math.PI * 2) });
+  }
+  return stars;
 }
 
-// Check every car against every pickup. `onEvent(car, kind, x, y)` fires for
-// 'star' (collected), 'oil' (spun out) and 'bump' (hit a tyre stack).
-export function updateHazards(hazards, cars, now, onEvent) {
-  for (const star of hazards.stars) {
-    if (star.taken) {
-      if (now >= star.respawnAt) star.taken = false;
-      continue;
-    }
-    for (const car of cars) {
-      const d = Math.hypot(car.x - star.x, car.y - star.y);
-      if (d < CAR.radius + 26) {
-        star.taken = true;
-        star.respawnAt = now + PICKUPS.starRespawnSeconds;
-        car.boost = Math.min(100, car.boost + PICKUPS.starBoost);
-        car.score += 100;
-        onEvent(car, 'star', star.x, star.y);
-        break;
-      }
+// Oil slicks: dark ellipses lying across the racing line, never too close
+// to the start line so the grid launch stays clean.
+export function buildSlicks(rng) {
+  const slicks = [];
+  for (let i = 0; i < SLICK_COUNT; i++) {
+    const arc = circuit.length * (0.09 + 0.86 * (i + rng.range(-0.3, 0.3)) / SLICK_COUNT);
+    const p = pointOffset(arc, rng.range(-50, 50));
+    slicks.push({ x: p.x, y: p.y, angle: p.angle, rx: 30, ry: 17 });
+  }
+  return slicks;
+}
+
+// Trees: scattered over the whole world, kept well clear of the road and
+// of the grandstand so nothing blocks the racing line.
+export function buildTrees(rng) {
+  const trees = [];
+  let guard = 0;
+  while (trees.length < TREE_COUNT && guard < 600) {
+    guard += 1;
+    const x = rng.range(80, WORLD.width - 80);
+    const y = rng.range(80, WORLD.height - 80);
+    if (Math.abs(x - GRANDSTAND.x) < GRANDSTAND.w / 2 + 60 && Math.abs(y - GRANDSTAND.y) < GRANDSTAND.h / 2 + 60) continue;
+    const near = circuit.nearestAny(x, y);
+    if (near.dist < ROAD_HALF + 95) continue;
+    trees.push({ x, y, r: rng.range(30, 56), wobble: rng.range(0, Math.PI * 2) });
+  }
+  return trees;
+}
+
+// Tyre stacks: two or three to a corner, on the outside of the turn where
+// a car that brakes too late would run wide.
+export function buildTyres(rng) {
+  const stacks = [];
+  const step = 110;
+  for (let s = 0; s < circuit.length; s += step) {
+    const k = circuit.curvatureAt(s);
+    if (Math.abs(k) < 0.0021) continue;
+    const side = k > 0 ? -1 : 1;
+    const count = 2 + (Math.floor(s / step) % 2);
+    for (let i = 0; i < count; i++) {
+      const p = pointOffset(s + i * 52 - 40, side * (ROAD_HALF + 34 + rng.range(0, 14)));
+      stacks.push({ x: p.x, y: p.y, r: 21 + rng.range(-2, 3) });
     }
   }
-  for (const slick of hazards.oil) {
-    for (const car of cars) {
-      if (car.spinning > 0) continue;
-      const d = Math.hypot(car.x - slick.x, car.y - slick.y);
-      if (d < CAR.radius + 22) {
-        car.spinning = CAR.spinTime;
-        car.speed *= 0.55;
-        onEvent(car, 'oil', slick.x, slick.y);
-      }
+  return stacks;
+}
+
+// Floodlight poles: one every stretch of road, alternating sides, each
+// with a warm head that glows over the asphalt.
+export function buildLights() {
+  const lights = [];
+  let side = 1;
+  for (let s = 320; s < circuit.length; s += 640) {
+    const p = pointOffset(s, side * (ROAD_HALF + 52));
+    lights.push({ x: p.x, y: p.y });
+    side = -side;
+  }
+  return lights;
+}
+
+// A star is collected when a car passes close over it. It comes back
+// somewhere else after a few seconds so the track never runs dry.
+export function updateStars(stars, rng, dt) {
+  for (const star of stars) {
+    if (!star.taken) continue;
+    star.respawn -= dt;
+    if (star.respawn <= 0) {
+      const arc = rng.range(0, circuit.length);
+      const p = pointOffset(arc, rng.range(-58, 58));
+      star.x = p.x;
+      star.y = p.y;
+      star.arc = arc;
+      star.taken = false;
     }
   }
-  for (const stack of hazards.tyres) {
-    for (const car of cars) {
-      const d = Math.hypot(car.x - stack.x, car.y - stack.y);
-      const min = CAR.radius + stack.r;
-      if (d < min && d > 0) {
-        const nx = (car.x - stack.x) / d;
-        const ny = (car.y - stack.y) / d;
-        car.x = stack.x + nx * min;
-        car.y = stack.y + ny * min;
-        car.vx += nx * 120;
-        car.vy += ny * 120;
-        car.speed *= 0.7;
-        onEvent(car, 'bump', stack.x, stack.y);
-      }
+}
+
+export function collectStar(car, stars) {
+  for (const star of stars) {
+    if (star.taken) continue;
+    const dx = car.x - star.x;
+    const dy = car.y - star.y;
+    if (dx * dx + dy * dy < 46 * 46) {
+      star.taken = true;
+      star.respawn = 10;
+      return true;
     }
   }
+  return false;
+}
+
+// An oil slick spins a car that drives over it at speed. Slow cars just
+// roll through.
+export function hitSlick(car, slicks) {
+  for (const slick of slicks) {
+    const dx = car.x - slick.x;
+    const dy = car.y - slick.y;
+    const ca = Math.cos(-slick.angle);
+    const sa = Math.sin(-slick.angle);
+    const lx = dx * ca - dy * sa;
+    const ly = dx * sa + dy * ca;
+    const inside = (lx * lx) / (slick.rx * slick.rx) + (ly * ly) / (slick.ry * slick.ry);
+    if (inside < 1 && Math.abs(car.vf) > 120 && car.spin <= 0) return true;
+  }
+  return false;
 }
