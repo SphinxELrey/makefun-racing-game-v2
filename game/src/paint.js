@@ -111,6 +111,7 @@ export class Painter {
     }
     this.drawSkids(game);
     this.drawParticles(game);
+    this.drawHeadlights(game);
     for (const car of game.cars) this.drawCar(car);
   }
 
@@ -208,6 +209,66 @@ export class Painter {
       ctx.arc(hx, hy, 3, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // Headlight beams: one warm cone per car, thrown forward along its
+  // heading onto the asphalt, with a soft pool under the nose and a
+  // slow shimmer so the light feels alive on the road.
+  drawHeadlights(game) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const car of game.cars) {
+      const shimmer = 0.9 + 0.1 * Math.sin(game.animTime * 7 + car.gridSlot * 1.9);
+      ctx.save();
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.heading);
+      // The long beam: a soft wedge that widens and fades with distance.
+      const beam = ctx.createLinearGradient(28, 0, 400, 0);
+      beam.addColorStop(0, `rgba(255, 205, 120, ${0.32 * shimmer})`);
+      beam.addColorStop(0.55, `rgba(255, 190, 95, ${0.15 * shimmer})`);
+      beam.addColorStop(1, 'rgba(255, 180, 80, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(28, -16);
+      ctx.lineTo(400, -96);
+      ctx.lineTo(400, 96);
+      ctx.lineTo(28, 16);
+      ctx.closePath();
+      ctx.fill();
+      // A hotter core inside the beam, tighter and brighter.
+      const core = ctx.createLinearGradient(28, 0, 320, 0);
+      core.addColorStop(0, `rgba(255, 226, 160, ${0.28 * shimmer})`);
+      core.addColorStop(1, 'rgba(255, 200, 110, 0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(28, -9);
+      ctx.lineTo(320, -42);
+      ctx.lineTo(320, 42);
+      ctx.lineTo(28, 9);
+      ctx.closePath();
+      ctx.fill();
+      // The pool of light right under the nose.
+      const pool = ctx.createRadialGradient(70, 0, 4, 70, 0, 150);
+      pool.addColorStop(0, `rgba(255, 205, 120, ${0.18 * shimmer})`);
+      pool.addColorStop(1, 'rgba(255, 190, 95, 0)');
+      ctx.fillStyle = pool;
+      ctx.beginPath();
+      ctx.ellipse(70, 0, 150, 78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Faint streaks that waver on the asphalt inside the beam.
+      for (let i = 0; i < 3; i++) {
+        const wob = Math.sin(game.animTime * 5 + car.gridSlot * 2.1 + i * 2.4);
+        ctx.strokeStyle = `rgba(255, 220, 150, ${(0.09 + 0.05 * wob) * shimmer})`;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(90 + i * 95, -32 - i * 8);
+        ctx.lineTo(150 + i * 95, -44 - i * 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   drawSlick(slick) {
@@ -308,6 +369,47 @@ export class Painter {
     ctx.shadowColor = car.driver.glow;
     ctx.shadowBlur = 16;
     ctx.drawImage(sprite, -46, -24, 92, 48);
+    ctx.shadowBlur = 0;
+    // Headlight dots at the nose, warm white, feeding the beam ahead.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const side of [-13, 13]) {
+      const lamp = ctx.createRadialGradient(44, side, 1, 44, side, 12);
+      lamp.addColorStop(0, 'rgba(255, 240, 200, 0.9)');
+      lamp.addColorStop(1, 'rgba(255, 210, 130, 0)');
+      ctx.fillStyle = lamp;
+      ctx.beginPath();
+      ctx.arc(44, side, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = '#fff3cf';
+    for (const side of [-13, 13]) {
+      ctx.beginPath();
+      ctx.arc(44, side, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Taillights on the tail: two dim red dots at rest that flare hard
+    // — a wide red bloom and a bright core — while the car brakes.
+    const braking = car.braking;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const side of [-14, 14]) {
+      const halo = ctx.createRadialGradient(-45, side, 1, -45, side, braking ? 36 : 12);
+      halo.addColorStop(0, braking ? 'rgba(255, 64, 40, 0.95)' : 'rgba(255, 70, 50, 0.7)');
+      halo.addColorStop(1, 'rgba(255, 40, 25, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(-45, side, braking ? 36 : 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.fillStyle = braking ? '#ff5040' : '#c22a20';
+    for (const side of [-14, 14]) {
+      ctx.beginPath();
+      ctx.arc(-45, side, braking ? 5.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     // Name tag above the roof.
     ctx.font = '700 13px system-ui, sans-serif';
