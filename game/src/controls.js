@@ -1,48 +1,53 @@
-// Keyboard input: arrows/WASD to drive, Space to boost, Enter to start,
-// R to restart, P to pause, M to mute. Click-to-start for mouse users is
-// wired up by the game loop.
+// Keyboard input: a set of keys held down, plus a queue of keys pressed
+// since the last frame so the game can catch taps like Enter or R even
+// when they happen between updates. Arrow keys and Space never scroll
+// the page while the game has focus.
 
-export function makeControls() {
-  const keys = new Set();
-  const pressed = new Set(); // keys hit since the last read (edge triggers)
-  const controls = {
-    keys,
-    pressed,
-    attach() {
-      window.addEventListener('keydown', (e) => {
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
-          e.preventDefault();
-        }
-        if (!e.repeat) pressed.add(e.key.toLowerCase());
-        keys.add(e.key.toLowerCase());
-      });
-      window.addEventListener('keyup', (e) => {
-        keys.delete(e.key.toLowerCase());
-      });
-      window.addEventListener('blur', () => {
-        keys.clear();
-      });
-    },
-    // Driving state, read every frame.
-    drive() {
-      const up = keys.has('arrowup') || keys.has('w');
-      const down = keys.has('arrowdown') || keys.has('s');
-      const left = keys.has('arrowleft') || keys.has('a');
-      const right = keys.has('arrowright') || keys.has('d');
-      return {
-        throttle: up ? 1 : 0,
-        brake: down ? 1 : 0,
-        steer: (left ? -1 : 0) + (right ? 1 : 0),
-        boost: keys.has(' '),
-      };
-    },
-    // True once for a key pressed since the last call to endFrame.
-    wasPressed(key) {
-      return pressed.has(key);
-    },
-    endFrame() {
-      pressed.clear();
-    },
+const HANDLED = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+
+export class Keys {
+  constructor() {
+    this.down = new Set();
+    this.tapped = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (HANDLED.includes(e.code)) e.preventDefault();
+      if (!e.repeat) this.tapped.add(e.code);
+      this.down.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+    });
+    window.addEventListener('blur', () => {
+      this.down.clear();
+    });
+  }
+
+  isDown(code) {
+    return this.down.has(code);
+  }
+
+  // True once per physical press; consuming it clears it.
+  wasPressed(code) {
+    if (!this.tapped.has(code)) return false;
+    this.tapped.delete(code);
+    return true;
+  }
+
+  endFrame() {
+    this.tapped.clear();
+  }
+}
+
+// The driving controls, read off the keyboard each frame.
+export function readDrive(keys) {
+  const up = keys.isDown('ArrowUp') || keys.isDown('KeyW');
+  const down = keys.isDown('ArrowDown') || keys.isDown('KeyS');
+  const left = keys.isDown('ArrowLeft') || keys.isDown('KeyA');
+  const right = keys.isDown('ArrowRight') || keys.isDown('KeyD');
+  return {
+    up,
+    down,
+    steer: (right ? 1 : 0) - (left ? 1 : 0),
+    boost: keys.isDown('Space'),
   };
-  return controls;
 }
