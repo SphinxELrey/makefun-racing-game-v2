@@ -40,6 +40,7 @@ export function makeVehicle(driver, gridSlot) {
     spin: 0,
     spinDir: 1,
     drifting: false,
+    braking: false,
     offTrack: false,
     scraped: false,
     boost: 0,
@@ -81,6 +82,7 @@ export function placeOnGrid(car, totalCars) {
   car.spin = 0;
   car.boost = 60;
   car.boosting = false;
+  car.braking = false;
   car.stars = 0;
   car.slicksHit = 0;
 }
@@ -127,6 +129,7 @@ export function stepVehicle(car, input, dt) {
     car.x += car.vx * dt;
     car.y += car.vy * dt;
     car.drifting = false;
+    car.braking = false;
     car.boosting = false;
     return;
   }
@@ -147,6 +150,9 @@ export function stepVehicle(car, input, dt) {
     vf += CAR.accel * dt * (1 - Math.max(0, vf) / cap * 0.55);
     if (boosting) vf += CAR.boostAccel * dt;
   }
+  // The brake lights follow the pedal: braking is the down input while
+  // the car is still rolling forward.
+  car.braking = input.down && vf > 30;
   if (input.down) {
     if (vf > 30) vf -= CAR.brake * dt;
     else vf -= CAR.accel * 0.55 * dt;
