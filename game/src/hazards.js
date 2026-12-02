@@ -3,7 +3,7 @@
 // floodlights off it. All of it is placed from a seeded generator so a
 // given seed always builds the same circuit furniture.
 
-import { ROAD_HALF, STAR_COUNT, SLICK_COUNT, TREE_COUNT, WORLD, GRANDSTAND } from './settings.js';
+import { ROAD_HALF, STAR_COUNT, SLICK_COUNT, TREE_COUNT, WORLD } from './settings.js';
 import { circuit } from './circuit.js';
 
 function pointOffset(arc, lateral) {
@@ -40,12 +40,15 @@ export function buildSlicks(rng) {
 // of the grandstand so nothing blocks the racing line.
 export function buildTrees(rng) {
   const trees = [];
+  // The grandstand belongs to the active circuit, so trees keep clear
+  // of whichever stand stands beside the road being raced.
+  const stand = circuit.grandstand;
   let guard = 0;
   while (trees.length < TREE_COUNT && guard < 600) {
     guard += 1;
     const x = rng.range(80, WORLD.width - 80);
     const y = rng.range(80, WORLD.height - 80);
-    if (Math.abs(x - GRANDSTAND.x) < GRANDSTAND.w / 2 + 60 && Math.abs(y - GRANDSTAND.y) < GRANDSTAND.h / 2 + 60) continue;
+    if (Math.abs(x - stand.x) < stand.w / 2 + 60 && Math.abs(y - stand.y) < stand.h / 2 + 60) continue;
     const near = circuit.nearestAny(x, y);
     if (near.dist < ROAD_HALF + 95) continue;
     trees.push({ x, y, r: rng.range(30, 56), wobble: rng.range(0, Math.PI * 2) });
