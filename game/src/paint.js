@@ -4,7 +4,7 @@
 // The camera follows the player. The world is drawn in world space, the
 // interface in screen space, and the two never mix.
 
-import { WORLD, ROAD_HALF, TOTAL_LAPS, GRANDSTAND, VIEW, BOOST } from './settings.js';
+import { WORLD, ROAD_HALF, TOTAL_LAPS, VIEW, BOOST } from './settings.js';
 import { circuit } from './circuit.js';
 
 function fmtTime(s) {
@@ -49,7 +49,14 @@ export class Painter {
     this.carArt = assets.carArt;
     this.grassPat = this.ctx.createPattern(this.images.grass, 'repeat');
     this.asphaltPat = this.ctx.createPattern(this.images.asphalt, 'repeat');
-    // The road as one path, built once from the sampled centre line.
+    this.rebuildTrack();
+  }
+
+  // The road as one path, built from the active circuit's sampled
+  // centre line. Called once at load and again whenever the title
+  // screen switches circuits, so the road, the finish line and the
+  // minimap all follow the new layout.
+  rebuildTrack() {
     const { xs, ys, count } = circuit.samples();
     const path = new Path2D();
     path.moveTo(xs[0], ys[0]);
@@ -138,7 +145,9 @@ export class Painter {
 
   drawGrandstand() {
     const ctx = this.ctx;
-    const g = GRANDSTAND;
+    // The stand belongs to the active circuit: Starlight's long stand
+    // on its main straight, Harbour's shorter one on its own.
+    const g = circuit.grandstand;
     ctx.save();
     ctx.translate(g.x, g.y);
     ctx.rotate(g.angle);
@@ -478,7 +487,7 @@ export class Painter {
     ctx.fillText(`LAP ${lap}/${TOTAL_LAPS}`, VIEW.width / 2, 52);
     ctx.fillStyle = '#7fd4ff';
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('STARLIGHT GRAND PRIX', VIEW.width / 2, 76);
+    ctx.fillText(circuit.name, VIEW.width / 2, 76);
     // Position and time, top right.
     this.panel(VIEW.width - 204, 14, 190, 76);
     ctx.textAlign = 'right';
@@ -631,15 +640,23 @@ export class Painter {
     ctx.font = '600 17px system-ui, sans-serif';
     ctx.fillText('↑ / W accelerate · ↓ / S brake · ← → steer · Space boost', VIEW.width / 2, 392);
     ctx.fillText('Drift by steering hard at speed · Stars refill boost · Oil spins you out', VIEW.width / 2, 420);
+    // The circuit selector: the picked layout's name in gold, flanked
+    // by arrows, with its tagline and the keys that switch it.
+    ctx.fillStyle = '#ffd94a';
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText(`◀  ${circuit.name}  ▶`, VIEW.width / 2, 460);
+    ctx.fillStyle = '#cfe3f5';
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText(`${circuit.tagline}   Circuit ${circuit.index + 1} of ${circuit.total} — press ← → or 1 / 2 to switch`, VIEW.width / 2, 486);
     const blink = 0.65 + 0.35 * Math.sin(game.animTime * 4);
     ctx.globalAlpha = blink;
     ctx.fillStyle = '#4dff7a';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 486);
+    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 528);
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(207, 227, 245, 0.6)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 536);
+    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 568);
   }
 
   drawFinish(game) {
