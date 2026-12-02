@@ -18,6 +18,7 @@ import { Painter } from './paint.js';
 import { WetWeather } from './weather.js';
 import { applyShot, scoreRace } from './stage.js';
 import { loadBestLap, saveBestLap, makeRecording, recordSample, ghostPoseAt, makeGhostMatcher, matchGhostSample } from './ghost.js';
+import { pitRefillRate } from './pitlane.js';
 import {
   makeChampionship,
   championshipCircuitIndex,
@@ -328,10 +329,13 @@ class Game {
     const input = AUTOPILOT ? driveAutopilot(player, this.cars.slice(1)) : readDrive(this.keys);
     if (!AUTOPILOT) this.sound.unlock();
 
-    // Boost meter: drain while boosting, slow refill otherwise.
+    // Boost meter: drain while boosting, refill fast in the pit lane —
+    // faster the slower the car crawls — and trickle back otherwise.
     if (input.boost && player.boost > 0 && player.vf > 60) {
       player.boost = Math.max(0, player.boost - BOOST.drain * dt);
       if (!player.boosting) this.sound.whoosh();
+    } else if (player.inPit) {
+      player.boost = Math.min(BOOST.max, player.boost + pitRefillRate(player.vf) * dt);
     } else {
       player.boost = Math.min(BOOST.max, player.boost + BOOST.regen * dt);
     }
@@ -340,6 +344,7 @@ class Game {
       const drive = car === player ? input : driveRival(car, player, dt);
       if (car !== player) {
         if (drive.boost && car.boost > 0) car.boost = Math.max(0, car.boost - BOOST.drain * dt);
+        else if (car.inPit) car.boost = Math.min(BOOST.max, car.boost + pitRefillRate(car.vf) * dt);
         else car.boost = Math.min(BOOST.max, car.boost + BOOST.regen * dt);
       }
       const wasDrifting = car.drifting;
