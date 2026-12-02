@@ -29,7 +29,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 Serve `game/` with any static server and open `game/index.html` in a desktop browser:
 
 ```
-node /tmp/serve.mjs   # serves game/ on http://localhost:8080
+node serve.mjs   # serves game/ on http://localhost:8080
 ```
 
 No build step, no network requests, no libraries — just the files under `game/`.
