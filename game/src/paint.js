@@ -6,6 +6,7 @@
 
 import { WORLD, ROAD_HALF, TOTAL_LAPS, VIEW, BOOST } from './settings.js';
 import { circuit } from './circuit.js';
+import { pitGeometry, pitPointAt, pitPathPoints } from './pitlane.js';
 import {
   championshipStandings,
   championshipChampion,
@@ -71,6 +72,15 @@ export class Painter {
     this.trackPath = path;
     // The finish line: a chequered band across the road at arc 0.
     this.finishSpot = circuit.pointAt(0);
+    // The pit lane's own path, for painting and the minimap, and the
+    // sign board that stands beside its entry.
+    const pitPts = pitPathPoints();
+    const pitPath = new Path2D();
+    pitPath.moveTo(pitPts[0].x, pitPts[0].y);
+    for (let i = 1; i < pitPts.length; i++) pitPath.lineTo(pitPts[i].x, pitPts[i].y);
+    this.pitPath = pitPath;
+    const g = pitGeometry();
+    this.pitSign = pitPointAt(g.entry + 40, g.offset + 105);
   }
 
   draw(game) {
@@ -113,6 +123,7 @@ export class Painter {
     ctx.stroke(this.trackPath);
     ctx.setLineDash([]);
     this.drawFinishLine();
+    this.drawPitLane();
     // A breath of night blue over the ground, before the cars go on.
     ctx.fillStyle = 'rgba(8, 12, 34, 0.16)';
     ctx.fillRect(left, top, VIEW.width + 160, VIEW.height + 160);
@@ -182,6 +193,66 @@ export class Painter {
         ctx.fillRect(-12 + row * 12, -ROAD_HALF + col * 24, 12, 24);
       }
     }
+    ctx.restore();
+  }
+
+  // The pit lane: its own strip of asphalt beside the main straight, a
+  // dashed centre line, a solid outer edge, PIT painted on the road and
+  // a sign board at the entry — the trade-off is visible before the
+  // driver ever turns in.
+  drawPitLane() {
+    const ctx = this.ctx;
+    const g = pitGeometry();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = this.asphaltPat;
+    ctx.lineWidth = g.half * 2;
+    ctx.stroke(this.pitPath);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 22]);
+    ctx.stroke(this.pitPath);
+    ctx.setLineDash([]);
+    // A solid white line along the lane's outer edge.
+    const edge = new Path2D();
+    const pts = [];
+    for (let s = g.entry; s <= g.exit; s += 24) pts.push(pitPointAt(s, g.offset + g.half + 4));
+    pts.push(pitPointAt(g.exit, g.offset + g.half + 4));
+    edge.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) edge.lineTo(pts[i].x, pts[i].y);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.stroke(edge);
+    // PIT painted on the asphalt just past the entry.
+    const mark = pitPointAt(g.entry + 260);
+    ctx.save();
+    ctx.translate(mark.x, mark.y);
+    ctx.rotate(mark.angle);
+    ctx.font = '800 46px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.fillText('PIT', 0, 0);
+    ctx.restore();
+    // The sign board beside the entry.
+    const sign = this.pitSign;
+    ctx.save();
+    ctx.translate(sign.x, sign.y);
+    ctx.rotate(sign.angle);
+    ctx.fillStyle = '#0a1424';
+    rounded(ctx, -62, -32, 124, 64, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd94a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd94a';
+    ctx.font = '800 30px system-ui, sans-serif';
+    ctx.fillText('PIT', 0, -8);
+    ctx.fillStyle = '#cfe3f5';
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText('LIMIT 90', 0, 16);
     ctx.restore();
   }
 
@@ -560,12 +631,27 @@ export class Painter {
       ctx.font = '600 14px system-ui, sans-serif';
       ctx.fillText(`TIME ${fmtTime(game.raceTime)}`, VIEW.width - 30, 76);
     }
+    // The pit badge, only while the player is in the lane: the
+    // trade-off is on screen, not just on the road.
+    if (player.inPit) {
+      const blink = 0.7 + 0.3 * Math.sin(game.animTime * 5);
+      this.panel(14, VIEW.height - 122, 210, 46);
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = blink;
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.fillText('PIT LANE', 28, VIEW.height - 100);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillText('LIMIT 90 · BOOST REFILLING', 28, VIEW.height - 82);
+    }
     // Boost meter, bottom left.
     this.panel(14, VIEW.height - 64, 210, 50);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText('BOOST  [SPACE]', 28, VIEW.height - 40);
+    ctx.fillText(player.inPit ? 'BOOST · REFILLING IN PITS' : 'BOOST  [SPACE]', 28, VIEW.height - 40);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
     rounded(ctx, 28, VIEW.height - 32, 182, 10, 5);
     ctx.fill();
@@ -573,6 +659,16 @@ export class Painter {
     if (player.boost > 0.5) {
       rounded(ctx, 28, VIEW.height - 32, 182 * (player.boost / BOOST.max), 10, 5);
       ctx.fill();
+      // Moving stripes over the fill while the pits refill it.
+      if (player.inPit) {
+        ctx.save();
+        rounded(ctx, 28, VIEW.height - 32, 182 * (player.boost / BOOST.max), 10, 5);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        const off = (game.animTime * 70) % 16;
+        for (let x = 28 - 16 + off; x < 28 + 182; x += 16) ctx.fillRect(x, VIEW.height - 32, 6, 10);
+        ctx.restore();
+      }
     }
     this.drawMinimap(game);
     if (game.mode === 'trial' && game.state === 'racing') this.drawDelta(game);
@@ -666,6 +762,10 @@ export class Painter {
     ctx.lineWidth = 26;
     ctx.lineJoin = 'round';
     ctx.stroke(this.trackPath);
+    // The pit lane on the minimap: a thin gold line beside the straight.
+    ctx.strokeStyle = 'rgba(255, 217, 74, 0.55)';
+    ctx.lineWidth = 10;
+    ctx.stroke(this.pitPath);
     ctx.restore();
     for (const car of game.cars) {
       const x = ox + car.x * scale;
