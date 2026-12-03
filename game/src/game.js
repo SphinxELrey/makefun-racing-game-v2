@@ -19,6 +19,7 @@ import { WetWeather } from './weather.js';
 import { applyShot, scoreRace } from './stage.js';
 import { loadBestLap, saveBestLap, makeRecording, recordSample, ghostPoseAt, makeGhostMatcher, matchGhostSample } from './ghost.js';
 import { pitRefillRate } from './pitlane.js';
+import { wearTyres, refitTyres, layRubber } from './tyres.js';
 import {
   makeChampionship,
   championshipCircuitIndex,
@@ -80,6 +81,9 @@ class Game {
     this.ghostMatcher = makeGhostMatcher();
     this.pickupRng = makeRng(99);
     this.skidMarks = [];
+    // The rubbered-in racing line: permanent dark marks laid where
+    // the field slides, never fading, so the corners darken lap by lap.
+    this.rubberMarks = [];
     this.particles = [];
     this.camera = { x: WORLD.width / 2, y: WORLD.height / 2 };
     this.keys = new Keys();
@@ -138,6 +142,7 @@ class Game {
     this.tyres = buildTyres(rng);
     this.lights = buildLights();
     this.skidMarks = [];
+    this.rubberMarks = [];
     this.particles = [];
     this.weather.reset();
     this.raceTime = 0;
@@ -363,6 +368,12 @@ class Game {
       }
       const wasDrifting = car.drifting;
       stepVehicle(car, drive, dt);
+      // Tyres: sliding wears them, the grip falls with the tread, the
+      // pit lane fits fresh rubber, and every slide paints the racing
+      // line a little darker for the rest of the race.
+      wearTyres(car, dt, drive);
+      if (car.inPit) refitTyres(car, dt);
+      layRubber(this, car, dt);
       if (car.drifting && !wasDrifting && car === player) this.sound.blip(220, 0.12, 'sawtooth', 0.06);
       // Lap crossings and the final-lap call.
       const crossed = trackProgress(car, this.raceTime, TOTAL_LAPS, circuit.length);
