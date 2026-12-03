@@ -12,6 +12,7 @@
 import { CAR, ROAD_HALF } from './settings.js';
 import { circuit, clamp } from './circuit.js';
 import { pitAt, pitVerge, PIT } from './pitlane.js';
+import { tyreGripFactor } from './tyres.js';
 
 export function makeVehicle(driver, gridSlot) {
   return {
@@ -49,6 +50,9 @@ export function makeVehicle(driver, gridSlot) {
     boosting: false,
     stars: 0,
     slicksHit: 0,
+    // Tyres: 0 is a fresh set, 100 is bald — grip falls as it climbs.
+    tyreWear: 0,
+    _rubberTimer: 0,
     _lastSample: 0,
   };
 }
@@ -88,6 +92,9 @@ export function placeOnGrid(car, totalCars) {
   car.braking = false;
   car.stars = 0;
   car.slicksHit = 0;
+  // A fresh grid means a fresh set of tyres.
+  car.tyreWear = 0;
+  car._rubberTimer = 0;
 }
 
 // Drop a car at an arc position, for staged scenes and restarts.
@@ -182,6 +189,10 @@ export function stepVehicle(car, input, dt) {
   car.drifting = Math.abs(input.steer) > 0.72 && vf > 300;
   let grip = car.drifting ? CAR.driftGrip : CAR.grip;
   if (car.offTrack) grip = 4.5;
+  // Worn tyres hold the road worse: a bald set keeps 62% of a fresh
+  // set's grip, so a driver who slides every corner ends the race
+  // loose — and the pit lane is the only way back to fresh rubber.
+  grip *= tyreGripFactor(car);
   vl *= Math.exp(-grip * dt);
   if (car.drifting) vl += input.steer * 55 * dt;
 
