@@ -13,6 +13,7 @@ import { CAR, ROAD_HALF } from './settings.js';
 import { circuit, clamp } from './circuit.js';
 import { pitAt, pitVerge, PIT } from './pitlane.js';
 import { tyreGripFactor } from './tyres.js';
+import { SLIP } from './slipstream.js';
 
 export function makeVehicle(driver, gridSlot) {
   return {
@@ -48,6 +49,9 @@ export function makeVehicle(driver, gridSlot) {
     scraped: false,
     boost: 0,
     boosting: false,
+    // Slipstream: riding a rival's tow on a straight lifts the top
+    // speed a little; game.js works it out every frame.
+    slip: false,
     stars: 0,
     slicksHit: 0,
     // Tyres: 0 is a fresh set, 100 is bald — grip falls as it climbs.
@@ -88,6 +92,7 @@ export function placeOnGrid(car, totalCars) {
   car.spin = 0;
   car.boost = 60;
   car.boosting = false;
+  car.slip = false;
   car.inPit = false;
   car.braking = false;
   car.stars = 0;
@@ -157,7 +162,9 @@ export function stepVehicle(car, input, dt) {
 
   const topSpeed = car.driver.skill * CAR.topSpeed;
   const boosting = input.boost && car.boost > 0 && vf > 60;
-  const cap = car.offTrack ? CAR.offTrackTop : boosting ? CAR.boostTop : topSpeed;
+  // The tow: a car riding a rival's slipstream carries 6% more top
+  // speed down the straight. Boost still caps at its own top speed.
+  const cap = car.offTrack ? CAR.offTrackTop : boosting ? CAR.boostTop : topSpeed * (car.slip ? SLIP.boost : 1);
 
   if (input.up) {
     vf += CAR.accel * dt * (1 - Math.max(0, vf) / cap * 0.55);
