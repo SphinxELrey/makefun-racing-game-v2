@@ -29,6 +29,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - A pit lane beside the main straight on both circuits: turn in past the PIT sign, hold the 90 km/h limit, and the boost meter refills — faster the slower you crawl — while the field streams past on the road
 - Tyre wear and a rubbered-in racing line: drifting, hard cornering, running wide and boosting all wear the tyres, and bald tyres hold the road worse — the grip falls with the tread. The pit lane fits a fresh set as well as refilling boost, and every slide lays permanent rubber on the asphalt, so the corners darken lap by lap where the field has been working
 - A live gap-times position tower: the field in running order on the HUD, each row's gap to the car ahead in seconds, the leader marked and the player picked out in gold — and a gold FINAL LAP callout across the tower on the last lap
+- A crowd along the main straight: a photographic stand of fans outside the pit lane, with a row of coloured pennant flags waving on the fence as the field streams past
 - Dusk lighting (press **L** on the title screen, or `?light=dusk`): a warm orange-purple evening sky over the same floodlit track — longer, softer shadows and warmer floodlights — with the rain, headlights, brake lights and pit lane all still working under it
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
