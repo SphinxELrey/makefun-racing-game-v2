@@ -44,6 +44,9 @@ export function buildTrees(rng) {
   // The grandstand belongs to the active circuit, so trees keep clear
   // of whichever stand stands beside the road being raced.
   const stand = circuit.grandstand;
+  // The crowd strip runs beside the main straight, outside the pit
+  // lane, so trees keep off that band too.
+  const g = pitGeometry();
   let guard = 0;
   while (trees.length < TREE_COUNT && guard < 600) {
     guard += 1;
@@ -52,6 +55,7 @@ export function buildTrees(rng) {
     if (Math.abs(x - stand.x) < stand.w / 2 + 60 && Math.abs(y - stand.y) < stand.h / 2 + 60) continue;
     const near = circuit.nearestAny(x, y);
     if (near.dist < ROAD_HALF + 95) continue;
+    if (near.s >= 100 && near.s <= g.exit + 140 && near.lateral > 200 && near.lateral < 370) continue;
     trees.push({ x, y, r: rng.range(30, 56), wobble: rng.range(0, Math.PI * 2) });
   }
   return trees;
