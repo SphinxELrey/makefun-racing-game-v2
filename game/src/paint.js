@@ -14,6 +14,7 @@ import {
   championshipIsFinalRound,
   championshipRoute,
 } from './championship.js';
+import { tyreState } from './tyres.js';
 
 function fmtTime(s) {
   if (s === null || s === undefined || !Number.isFinite(s)) return '--:--.--';
@@ -140,6 +141,7 @@ export class Painter {
     for (const star of game.stars) {
       if (!star.taken) this.drawStar(star, game.animTime);
     }
+    this.drawRubber(game);
     this.drawSkids(game);
     this.drawParticles(game);
     game.weather.drawRipples(this.ctx, game);
@@ -440,6 +442,31 @@ export class Painter {
     ctx.restore();
   }
 
+  // The rubbered-in racing line: every slide lays permanent rubber,
+  // so the corners carry a dark line where the field has been working
+  // the tyres. Unlike the fading skid marks these never wash out —
+  // they only grow, lap by lap, and they sit under the fresh skids.
+  drawRubber(game) {
+    const ctx = this.ctx;
+    ctx.lineCap = 'round';
+    for (const mark of game.rubberMarks) {
+      const dx = Math.cos(mark.angle);
+      const dy = Math.sin(mark.angle);
+      const px = -dy;
+      const py = dx;
+      for (const side of [-15, 15]) {
+        const x = mark.x + px * side;
+        const y = mark.y + py * side;
+        ctx.strokeStyle = 'rgba(5, 5, 9, 0.62)';
+        ctx.lineWidth = 16;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dx * 30, y - dy * 30);
+        ctx.stroke();
+      }
+    }
+  }
+
   drawSkids(game) {
     const ctx = this.ctx;
     ctx.lineCap = 'round';
@@ -653,40 +680,62 @@ export class Painter {
     // trade-off is on screen, not just on the road.
     if (player.inPit) {
       const blink = 0.7 + 0.3 * Math.sin(game.animTime * 5);
-      this.panel(14, VIEW.height - 122, 210, 46);
+      this.panel(14, VIEW.height - 170, 210, 46);
       ctx.textAlign = 'left';
       ctx.globalAlpha = blink;
       ctx.fillStyle = '#ffd94a';
       ctx.font = '800 17px system-ui, sans-serif';
-      ctx.fillText('PIT LANE', 28, VIEW.height - 100);
+      ctx.fillText('PIT LANE', 28, VIEW.height - 148);
       ctx.globalAlpha = 1;
       ctx.fillStyle = '#cfe3f5';
       ctx.font = '700 12px system-ui, sans-serif';
-      ctx.fillText('LIMIT 90 · BOOST REFILLING', 28, VIEW.height - 82);
+      ctx.fillText('BOOST + TYRES REFILLING', 28, VIEW.height - 130);
     }
-    // Boost meter, bottom left.
-    this.panel(14, VIEW.height - 64, 210, 50);
+    // Boost meter and tyre gauge, bottom left: the boost bar on top,
+    // the tread left underneath — green fresh, amber worn, red bald.
+    this.panel(14, VIEW.height - 100, 210, 86);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText(player.inPit ? 'BOOST · REFILLING IN PITS' : 'BOOST  [SPACE]', 28, VIEW.height - 40);
+    ctx.fillText(player.inPit ? 'BOOST · REFILLING IN PITS' : 'BOOST  [SPACE]', 28, VIEW.height - 76);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-    rounded(ctx, 28, VIEW.height - 32, 182, 10, 5);
+    rounded(ctx, 28, VIEW.height - 68, 182, 10, 5);
     ctx.fill();
     ctx.fillStyle = player.boost > 25 ? '#ffd94a' : '#ff5d5d';
     if (player.boost > 0.5) {
-      rounded(ctx, 28, VIEW.height - 32, 182 * (player.boost / BOOST.max), 10, 5);
+      rounded(ctx, 28, VIEW.height - 68, 182 * (player.boost / BOOST.max), 10, 5);
       ctx.fill();
       // Moving stripes over the fill while the pits refill it.
       if (player.inPit) {
         ctx.save();
-        rounded(ctx, 28, VIEW.height - 32, 182 * (player.boost / BOOST.max), 10, 5);
+        rounded(ctx, 28, VIEW.height - 68, 182 * (player.boost / BOOST.max), 10, 5);
         ctx.clip();
         ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
         const off = (game.animTime * 70) % 16;
-        for (let x = 28 - 16 + off; x < 28 + 182; x += 16) ctx.fillRect(x, VIEW.height - 32, 6, 10);
+        for (let x = 28 - 16 + off; x < 28 + 182; x += 16) ctx.fillRect(x, VIEW.height - 68, 6, 10);
         ctx.restore();
       }
+    }
+    // Tyres: the tread left as a bar, and the word for it — FRESH,
+    // WORN or BALD. Bald tyres lose grip, and only the pit lane fits
+    // a fresh set, so the bar says PIT! when it matters.
+    const tyre = tyreState(player.tyreWear);
+    ctx.fillStyle = tyre.color;
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText(
+      player.tyreWear >= 70
+        ? `TYRES · BALD ${Math.round(player.tyreWear)}% — PIT!`
+        : `TYRES · ${tyre.label} ${Math.round(player.tyreWear)}%`,
+      28, VIEW.height - 44,
+    );
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    rounded(ctx, 28, VIEW.height - 36, 182, 10, 5);
+    ctx.fill();
+    const tread = 182 * (1 - player.tyreWear / 100);
+    if (tread > 1) {
+      ctx.fillStyle = tyre.color;
+      rounded(ctx, 28, VIEW.height - 36, tread, 10, 5);
+      ctx.fill();
     }
     this.drawMinimap(game);
     if (game.mode === 'trial' && game.state === 'racing') this.drawDelta(game);
@@ -902,7 +951,7 @@ export class Painter {
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '600 17px system-ui, sans-serif';
     ctx.fillText('↑ / W accelerate · ↓ / S brake · ← → steer · Space boost', VIEW.width / 2, 392);
-    ctx.fillText('Drift by steering hard at speed · Stars refill boost · Oil spins you out', VIEW.width / 2, 420);
+    ctx.fillText('Drift by steering hard at speed · Stars refill boost · Oil spins you out · Tyres wear, pit for fresh rubber', VIEW.width / 2, 420);
     // The circuit selector: the picked layout's name in gold, flanked
     // by arrows, with its tagline. In championship mode the season
     // fixes the calendar, so the line shows the whole route instead.
