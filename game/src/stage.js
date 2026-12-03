@@ -53,7 +53,7 @@ export function applyShot(game, name) {
   if (name === 'race') {
     // Lap 2, the field bunched through the top sweeper, Nova leading
     // the pack with the boost burning.
-    const s = L * 0.56;
+    const s = L * 0.53;
     settleCars(game, [s, s - 55, s - 120, s - 195], [-30, 34, -44, 40], [415, 398, 372, 405]);
     game.cars[0].boosting = true;
     game.cars[0].boost = 62;
@@ -67,12 +67,12 @@ export function applyShot(game, name) {
   if (name === 'tower') {
     // The final lap, nose to tail down the main straight: Vega leads
     // Nova by a tenth, Orion and Lyra a few tenths further back, so
-    // the gap-times tower reads +0.14, +0.27, +0.47 and the FINAL LAP
+    // the gap-times tower reads +0.13, +0.23, +0.42 and the FINAL LAP
     // callout is on screen — the win still undecided with one lap to go.
     const s = L * 0.06;
-    settleCars(game, [s - 60, s, s - 170, s - 360], [-30, 20, -36, 40], [420, 425, 412, 405]);
+    settleCars(game, [s - 55, s, s - 150, s - 320], [-30, 20, -36, 40], [420, 425, 412, 405]);
     game.cars[0].boost = 48;
-    // Nova sits 60 px behind Vega on the straight — inside the tow —
+    // Nova sits 55 px behind Vega on the straight — inside the tow —
     // so the slipstream badge shows in the shot.
     game.cars[0].slip = true;
     game.cars.forEach((car) => { car.laps = TOTAL_LAPS - 1; });
