@@ -95,6 +95,58 @@ export function applyShot(game, name) {
     freeze(game);
     return true;
   }
+  if (name === 'tyres') {
+    // Lap 2, the hairpin on worn rubber: Nova sliding round with the
+    // tyres at 76% wear — bald enough that the HUD calls PIT! — while
+    // the racing line through the corner is already dark with the
+    // rubber the field has laid down over the first lap and a half.
+    // Each circuit's hairpin sits at its own arc fraction, so the shot
+    // sits on the tightest turn of whichever layout is photographed.
+    const s = L * (circuit.index === 1 ? 0.38 : 0.369);
+    settleCars(game, [s, s - 80, s - 170, s - 260], [10, -30, 36, -40], [305, 288, 275, 260]);
+    game.cars[0].vl = 150;
+    game.cars[0].drifting = true;
+    // Hard on the brakes into the hairpin, so the taillights flare.
+    game.cars[0].braking = true;
+    game.cars[0].boost = 30;
+    game.cars[0].tyreWear = 76;
+    game.cars[1].tyreWear = 52;
+    game.cars[2].tyreWear = 38;
+    game.cars[3].tyreWear = 44;
+    game.cars.forEach((car) => { car.laps = 1; });
+    game.raceTime = 41.7;
+    game.state = 'racing';
+    // The rubbered-in line: two dark wheel tracks following the
+    // racing line into, through and out of the hairpin, laid where the
+    // field has been braking and sliding since the green light.
+    for (let i = 0; i < 42; i++) {
+      const spot = circuit.pointAt(s + 260 - i * 26);
+      const nx = -Math.sin(spot.angle);
+      const ny = Math.cos(spot.angle);
+      for (const side of [-15, 15]) {
+        game.rubberMarks.push({
+          x: spot.x + nx * (10 + side),
+          y: spot.y + ny * (10 + side),
+          angle: spot.angle,
+        });
+      }
+    }
+    for (let i = 0; i < 16; i++) {
+      const spot = circuit.pointAt(s - 50 - i * 30);
+      const nx = -Math.sin(spot.angle);
+      const ny = Math.cos(spot.angle);
+      // Just outside the player's line, so the chasing rivals don't
+      // drive over the marks and hide them.
+      game.skidMarks.push({
+        x: spot.x + nx * (70 + i * 0.8),
+        y: spot.y + ny * (70 + i * 0.8),
+        angle: spot.angle,
+        life: 1 - i * 0.045,
+      });
+    }
+    freeze(game);
+    return true;
+  }
   if (name === 'pit') {
     // Lap 2, in the pits: Nova crawling down the lane at the speed
     // limit while the boost meter refills, the field streaming past on
