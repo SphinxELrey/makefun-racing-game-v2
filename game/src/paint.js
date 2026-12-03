@@ -746,6 +746,23 @@ export class Painter {
       ctx.font = '700 12px system-ui, sans-serif';
       ctx.fillText('BOOST + TYRES REFILLING', 28, VIEW.height - 130);
     }
+    // The slipstream badge, only while the player rides a rival's tow:
+    // the tow is on screen, not just in the speed. It shares the pit
+    // badge's slot — the two never show together, because the pit
+    // lane's speed limit is too slow for a tow.
+    if (player.slip && !player.inPit) {
+      const blink = 0.7 + 0.3 * Math.sin(game.animTime * 5);
+      this.panel(14, VIEW.height - 170, 210, 46);
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = blink;
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.fillText('SLIPSTREAM', 28, VIEW.height - 148);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#cfe3f5';
+      ctx.font = '700 12px system-ui, sans-serif';
+      ctx.fillText('TOWING A RIVAL · +6% TOP SPEED', 28, VIEW.height - 130);
+    }
     // Boost meter and tyre gauge, bottom left: the boost bar on top,
     // the tread left underneath — green fresh, amber worn, red bald.
     this.panel(14, VIEW.height - 100, 210, 86);
