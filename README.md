@@ -13,7 +13,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - **↑ / W** accelerate, **↓ / S** brake and reverse
 - **← → / A D** steer (steer hard at speed to drift)
 - **Space** boost (uses the boost meter; refill it with boost stars)
-- **Enter** start the race, **R** restart, **P** pause, **M** mute, **T** switch between race and time trial
+- **Enter** start the race, **R** restart, **P** pause, **M** mute, **T** switch between race and time trial, **L** toggle dusk lighting
 
 ## What's in the race
 
@@ -27,6 +27,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - Time trial mode (press **T** on the title screen): a solo 3-lap run against the clock, with a translucent ghost replaying your best lap's line for that circuit, a live ahead/behind delta on the HUD, and a "NEW BEST LAP!" callout when you beat it
 - Championship mode (press **C** on the title screen): a three-race season — Starlight, Harbour, Starlight — with points 10 · 6 · 4 · 2 for 1st–4th in each race, a live standings table on the HUD, a season table between races, and a "CHAMPION!" callout for the winner after the third race
 - A pit lane beside the main straight on both circuits: turn in past the PIT sign, hold the 90 km/h limit, and the boost meter refills — faster the slower you crawl — while the field streams past on the road
+- Dusk lighting (press **L** on the title screen, or `?light=dusk`): a warm orange-purple evening sky over the same floodlit track — longer, softer shadows and warmer floodlights — with the rain, headlights, brake lights and pit lane all still working under it
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
 
