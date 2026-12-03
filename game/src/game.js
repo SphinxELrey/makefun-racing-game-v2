@@ -20,6 +20,7 @@ import { applyShot, scoreRace } from './stage.js';
 import { loadBestLap, saveBestLap, makeRecording, recordSample, ghostPoseAt, makeGhostMatcher, matchGhostSample } from './ghost.js';
 import { pitRefillRate } from './pitlane.js';
 import { wearTyres, refitTyres, layRubber } from './tyres.js';
+import { slipstreamFor } from './slipstream.js';
 import {
   makeChampionship,
   championshipCircuitIndex,
@@ -79,6 +80,10 @@ class Game {
     this.newBest = false;
     this.recording = makeRecording();
     this.ghostMatcher = makeGhostMatcher();
+    // Slipstream telemetry: how long the player rode a tow this race,
+    // and how many times they tucked into one — for the playtest.
+    this.slipTime = 0;
+    this.slipCount = 0;
     this.pickupRng = makeRng(99);
     this.skidMarks = [];
     // The rubbered-in racing line: permanent dark marks laid where
@@ -144,6 +149,8 @@ class Game {
     this.skidMarks = [];
     this.rubberMarks = [];
     this.particles = [];
+    this.slipTime = 0;
+    this.slipCount = 0;
     this.weather.reset();
     this.raceTime = 0;
     this.countT = 3;
@@ -367,6 +374,16 @@ class Game {
         else car.boost = Math.min(BOOST.max, car.boost + BOOST.regen * dt);
       }
       const wasDrifting = car.drifting;
+      // Slipstream: a car tucked in behind a rival on the same stretch
+      // meets less drag, so its top speed climbs — the tow that lets a
+      // chaser sit on a gearbox down the straight. Worked out fresh
+      // every frame, for every car, before the physics step uses it.
+      const wasSlip = car.slip;
+      car.slip = !!slipstreamFor(car, this.cars);
+      if (car === player) {
+        if (car.slip) this.slipTime += dt;
+        if (car.slip && !wasSlip) this.slipCount += 1;
+      }
       stepVehicle(car, drive, dt);
       // Tyres: sliding wears them, the grip falls with the tread, the
       // pit lane fits fresh rubber, and every slide paints the racing
@@ -513,6 +530,22 @@ class Game {
         vy: (Math.random() - 0.5) * 40,
         life: 0.8, maxLife: 0.8, size: 7 + Math.random() * 5, color: '#8a8f98',
       });
+    }
+    // Slipstream streaks: pale lines rushing past the car while it
+    // rides a rival's tow, so the tow is visible as well as felt.
+    if (player.slip && Math.abs(player.vf) > 300) {
+      for (let i = 0; i < 2; i++) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const along = (Math.random() - 0.5) * 90;
+        const across = 44 + Math.random() * 26;
+        this.particles.push({
+          x: player.x + Math.cos(player.heading) * along - Math.sin(player.heading) * side * across,
+          y: player.y + Math.sin(player.heading) * along + Math.cos(player.heading) * side * across,
+          vx: -Math.cos(player.heading) * 260,
+          vy: -Math.sin(player.heading) * 260,
+          life: 0.35, maxLife: 0.35, size: 2 + Math.random() * 2, color: '#cfe8ff',
+        });
+      }
     }
     if (this.particles.length > 320) this.particles.splice(0, this.particles.length - 320);
     for (const p of this.particles) {
