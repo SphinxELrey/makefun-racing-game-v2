@@ -133,6 +133,7 @@ export class Painter {
     ctx.fillStyle = lightingOf(game).wash;
     ctx.fillRect(left, top, VIEW.width + 160, VIEW.height + 160);
     this.drawGrandstand();
+    this.drawCrowd(game);
     for (const tree of game.trees) this.drawTree(tree);
     for (const stack of game.tyres) this.drawTyreStack(stack);
     this.drawLights(game);
@@ -283,6 +284,60 @@ export class Painter {
     glow.addColorStop(1, 'rgba(255, 180, 80, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(g.x - 560, g.y - 420, 1120, 1100);
+  }
+
+  // The crowd: a photographic stand of fans along the outside of the
+  // main straight, past the pit lane, with a row of pennant flags
+  // waving on the fence — the straight feels watched. The photo's
+  // crowd fills its top ~70% with the fence at the bottom of that
+  // band, so the strip is flipped to put the fence on the road side.
+  drawCrowd(game) {
+    const ctx = this.ctx;
+    const g = pitGeometry();
+    const img = this.images.crowd;
+    const TILE = 360; // px of road per photo tile
+    const DEPTH = 130; // crowd strip depth, lateral
+    const LAT = 285; // strip centre, clear of the pit lane's outer edge
+    const sh = img.height * 0.7;
+    // Each tile takes a different slice of the photo, so the strip
+    // never repeats one bright-to-dark sweep down the straight.
+    const srcW = img.width / 3;
+    for (let s = 120, i = 0; s < g.exit + 120; s += TILE, i++) {
+      const a = circuit.pointAt(s);
+      const b = circuit.pointAt(s + TILE);
+      const nx = -Math.sin(a.angle);
+      const ny = Math.cos(a.angle);
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const sx = (i * 613) % (img.width - srcW);
+      ctx.save();
+      ctx.translate((a.x + b.x) / 2 + nx * LAT, (a.y + b.y) / 2 + ny * LAT);
+      ctx.rotate(a.angle);
+      ctx.drawImage(img, sx, 0, srcW, sh, -len / 2, DEPTH / 2, len, -DEPTH);
+      ctx.restore();
+    }
+    // Pennant flags along the fence, tips swaying in the slipstream.
+    const FLAG_COLORS = ['#ffd94a', '#ff4d6d', '#35c8ff', '#4dff7a', '#ff8a3c'];
+    for (let s = 200, i = 0; s < g.exit + 40; s += 170, i++) {
+      const p = circuit.pointAt(s);
+      const nx = -Math.sin(p.angle);
+      const ny = Math.cos(p.angle);
+      const wave = Math.sin(game.animTime * 2.4 + i * 0.9) * 8;
+      ctx.save();
+      ctx.translate(p.x + nx * (LAT - DEPTH / 2 - 4), p.y + ny * (LAT - DEPTH / 2 - 4));
+      ctx.rotate(p.angle);
+      ctx.fillStyle = '#20242e';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = FLAG_COLORS[i % FLAG_COLORS.length];
+      ctx.beginPath();
+      ctx.moveTo(-5, 0);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(wave, 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   drawTree(tree) {
