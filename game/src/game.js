@@ -58,6 +58,10 @@ class Game {
     // across the races. The ?mode=trial and ?mode=champ queries pick a
     // mode straight away.
     this.mode = 'race';
+    // Lighting: 'night' is the floodlit look, 'dusk' is the warm
+    // orange-purple evening variant. The ?light=dusk query picks dusk
+    // straight away, for screenshots and playtests.
+    this.lighting = 'night';
     // Championship state: the season's points table while mode is
     // 'champ', and which round has already been scored, so a race that
     // is restarted or finalised twice can never pay its points twice.
@@ -97,6 +101,7 @@ class Game {
     if (circuitParam === '2' || circuitParam === 'harbour') this.circuitIndex = 1;
     if (params.get('mode') === 'trial') this.mode = 'trial';
     if (params.get('mode') === 'champ') this.mode = 'champ';
+    if (params.get('light') === 'dusk') this.lighting = 'dusk';
     this.resetWorld(1);
     if (SHOT) applyShot(this, SHOT);
     this._lastFrame = performance.now();
@@ -207,6 +212,13 @@ class Game {
     this.resetWorld(1);
   }
 
+  // Flip between the floodlit night and the dusk evening from the
+  // title screen. Lighting is purely visual, so the world stays as it
+  // is — no rebuild, no restart, the race just changes its sky.
+  toggleLighting() {
+    this.lighting = this.lighting === 'dusk' ? 'night' : 'dusk';
+  }
+
   // The next race of the season, or back to the title screen once the
   // champion is crowned. Enter on the finish panel moves the season on;
   // the season's points carry over, nothing else does.
@@ -277,9 +289,11 @@ class Game {
         if (this.keys.wasPressed('Digit2')) this.switchCircuit(1);
       }
       // T flips between the normal race and the solo time trial; C
-      // flips the three-race championship season on and off.
+      // flips the three-race championship season on and off; L flips
+      // the lighting between the floodlit night and the dusk evening.
       if (this.keys.wasPressed('KeyT')) this.toggleMode();
       if (this.keys.wasPressed('KeyC')) this.toggleChampionship();
+      if (this.keys.wasPressed('KeyL')) this.toggleLighting();
       if (this.keys.wasPressed('Enter')) this.startRace();
       // Slow drift of the camera over the start line while waiting.
       const start = circuit.pointAt(circuit.length - 120);
