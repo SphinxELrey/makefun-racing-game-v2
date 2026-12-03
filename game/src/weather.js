@@ -115,6 +115,9 @@ export class WetWeather {
   drawFloodReflections(ctx, game) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    // At dusk the floodlights burn warmer, and the wet road throws
+    // that warmer orange back.
+    const amber = game.lighting === 'dusk' ? '255, 148, 58' : '255, 186, 92';
     game.lights.forEach((light, i) => {
       const near = circuit.nearestAny(light.x, light.y);
       const dir = Math.atan2(near.py - light.y, near.px - light.x);
@@ -124,9 +127,9 @@ export class WetWeather {
       ctx.translate(light.x, light.y);
       ctx.rotate(dir);
       const streak = ctx.createLinearGradient(0, 0, reach, 0);
-      streak.addColorStop(0, `rgba(255, 186, 92, ${0.13 * shimmer})`);
-      streak.addColorStop(0.55, `rgba(255, 178, 80, ${0.07 * shimmer})`);
-      streak.addColorStop(1, 'rgba(255, 170, 70, 0)');
+      streak.addColorStop(0, `rgba(${amber}, ${0.13 * shimmer})`);
+      streak.addColorStop(0.55, `rgba(${amber}, ${0.07 * shimmer})`);
+      streak.addColorStop(1, `rgba(${amber}, 0)`);
       ctx.fillStyle = streak;
       ctx.beginPath();
       ctx.moveTo(0, -46);
@@ -137,8 +140,8 @@ export class WetWeather {
       ctx.fill();
       // The hot core of the reflection, narrower and brighter.
       const core = ctx.createLinearGradient(0, 0, reach * 0.8, 0);
-      core.addColorStop(0, `rgba(255, 214, 140, ${0.10 * shimmer})`);
-      core.addColorStop(1, 'rgba(255, 200, 110, 0)');
+      core.addColorStop(0, `rgba(${amber}, ${0.10 * shimmer})`);
+      core.addColorStop(1, `rgba(${amber}, 0)`);
       ctx.fillStyle = core;
       ctx.beginPath();
       ctx.moveTo(0, -14);
@@ -150,8 +153,8 @@ export class WetWeather {
       ctx.restore();
       // The pool where the light first lands on the road.
       const pool = ctx.createRadialGradient(near.px, near.py, 4, near.px, near.py, 120);
-      pool.addColorStop(0, `rgba(255, 196, 100, ${0.10 * shimmer})`);
-      pool.addColorStop(1, 'rgba(255, 190, 90, 0)');
+      pool.addColorStop(0, `rgba(${amber}, ${0.10 * shimmer})`);
+      pool.addColorStop(1, `rgba(${amber}, 0)`);
       ctx.fillStyle = pool;
       ctx.beginPath();
       ctx.ellipse(near.px, near.py, 120, 64, dir, 0, Math.PI * 2);
