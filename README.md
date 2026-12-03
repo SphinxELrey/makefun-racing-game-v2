@@ -28,6 +28,7 @@ You are Nova, a rookie pilot in the Starlight Grand Prix. Race 3 laps around a f
 - Championship mode (press **C** on the title screen): a three-race season — Starlight, Harbour, Starlight — with points 10 · 6 · 4 · 2 for 1st–4th in each race, a live standings table on the HUD, a season table between races, and a "CHAMPION!" callout for the winner after the third race
 - A pit lane beside the main straight on both circuits: turn in past the PIT sign, hold the 90 km/h limit, and the boost meter refills — faster the slower you crawl — while the field streams past on the road
 - Tyre wear and a rubbered-in racing line: drifting, hard cornering, running wide and boosting all wear the tyres, and bald tyres hold the road worse — the grip falls with the tread. The pit lane fits a fresh set as well as refilling boost, and every slide lays permanent rubber on the asphalt, so the corners darken lap by lap where the field has been working
+- A live gap-times position tower: the field in running order on the HUD, each row's gap to the car ahead in seconds, the leader marked and the player picked out in gold — and a gold FINAL LAP callout across the tower on the last lap
 - Dusk lighting (press **L** on the title screen, or `?light=dusk`): a warm orange-purple evening sky over the same floodlit track — longer, softer shadows and warmer floodlights — with the rain, headlights, brake lights and pit lane all still working under it
 - A start-light countdown, a final-lap call, and a finish screen with final time, best lap, standings and score
 - Synthesised WebAudio sound: an engine that follows your speed, boost whoosh, pickup chimes and a bass-line music loop — no audio files
@@ -57,7 +58,7 @@ No build step, no network requests, no libraries — just the files under `game/
 - `game/src/weather.js` — wet-track rain, droplet ripples, tyre spray and light reflections
 - `game/src/pitlane.js` — the pit lane: its geometry on each circuit, the speed limit, the boost refill rate and the verge
 - `game/src/tyres.js` — tyre wear and the rubbered-in racing line: wear rates, grip loss, pit-lane refits and permanent rubber marks
-- `game/src/stage.js` — staged screenshot scenes (`?shot=start|race|drift|tyres|pit|finish|champ`)
+- `game/src/stage.js` — staged screenshot scenes (`?shot=start|race|drift|tyres|pit|tower|finish|champ`)
 - `game/src/championship.js` — the three-race season: points per finish, standings table, champion
 - `game/src/rng.js` — seeded RNG for deterministic scenes
 - `game/src/game.js` — game loop and race state
