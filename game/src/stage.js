@@ -72,6 +72,9 @@ export function applyShot(game, name) {
     const s = L * 0.06;
     settleCars(game, [s - 60, s, s - 170, s - 360], [-30, 20, -36, 40], [420, 425, 412, 405]);
     game.cars[0].boost = 48;
+    // Nova sits 60 px behind Vega on the straight — inside the tow —
+    // so the slipstream badge shows in the shot.
+    game.cars[0].slip = true;
     game.cars.forEach((car) => { car.laps = TOTAL_LAPS - 1; });
     game.raceTime = 128.6;
     game.state = 'racing';
