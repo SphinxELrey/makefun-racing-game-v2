@@ -10,6 +10,7 @@ const FILES = {
   asphalt: 'assets/asphalt.jpg',
   grass: 'assets/grass.jpg',
   grandstand: 'assets/grandstand.jpg',
+  crowd: 'assets/crowd.jpg',
   tree: 'assets/tree.jpg',
   car: 'assets/car.jpg',
   tyres: 'assets/tyres.jpg',
