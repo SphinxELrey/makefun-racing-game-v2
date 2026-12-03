@@ -54,7 +54,7 @@ export function applyShot(game, name) {
     // Lap 2, the field bunched through the top sweeper, Nova leading
     // the pack with the boost burning.
     const s = L * 0.56;
-    settleCars(game, [s, s - 70, s - 160, s - 260], [-30, 34, -44, 40], [415, 398, 372, 405]);
+    settleCars(game, [s, s - 55, s - 120, s - 195], [-30, 34, -44, 40], [415, 398, 372, 405]);
     game.cars[0].boosting = true;
     game.cars[0].boost = 62;
     game.cars.forEach((car) => { car.laps = 1; });
