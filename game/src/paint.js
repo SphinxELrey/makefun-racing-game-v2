@@ -745,6 +745,12 @@ export class Painter {
     if (game.mode === 'champ' && game.championship && game.state !== 'title') {
       this.drawChampStandings(game);
     }
+    // The gap-times position tower, under the position panel — under
+    // the championship table in a season race — while a race is on.
+    // In a time trial there is no field, so there is no tower.
+    if (game.mode !== 'trial' && (game.state === 'racing' || game.state === 'countdown')) {
+      this.drawTower(game);
+    }
     // Quiet hint, bottom centre.
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(207, 227, 245, 0.5)';
@@ -780,12 +786,81 @@ export class Painter {
     );
   }
 
+  // The live gap-times position tower, top right under the position
+  // panel — under the championship table in a season race. The field
+  // in running order, each row's gap to the car ahead in seconds: the
+  // distance up the road divided by the chasing car's rolling speed,
+  // so a battle for the lead reads as +0.14, not as a dot on a map.
+  // The leader's row says LEADER, the player's row is picked out in
+  // gold, and on the last lap the header turns gold and calls FINAL
+  // LAP, so the callout stays on screen after the big centre flash
+  // has gone.
+  drawTower(game) {
+    const ctx = this.ctx;
+    const order = game.cars.slice().sort((a, b) => b.race - a.race);
+    const player = game.cars[0];
+    const finalLap = game.state === 'racing' && player.laps === TOTAL_LAPS - 1;
+    const champ = game.mode === 'champ' && game.championship && game.state !== 'title';
+    const w = 190;
+    const x = VIEW.width - 14 - w;
+    const y = champ ? 240 : 100;
+    const rowH = 24;
+    const h = (finalLap ? 56 : 36) + order.length * rowH + 8;
+    this.panel(x, y, w, h);
+    ctx.textAlign = 'left';
+    if (finalLap) {
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.fillText('★ FINAL LAP ★', x + 14, y + 23);
+      ctx.fillStyle = '#9fb6cc';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillText('POSITIONS · GAP TO CAR AHEAD', x + 14, y + 40);
+    } else {
+      ctx.fillStyle = '#ffd94a';
+      ctx.font = '800 13px system-ui, sans-serif';
+      ctx.fillText('POSITIONS', x + 14, y + 22);
+    }
+    const top = y + (finalLap ? 56 : 36);
+    order.forEach((car, i) => {
+      const ry = top + i * rowH;
+      const isPlayer = car === player;
+      if (isPlayer) {
+        ctx.fillStyle = 'rgba(255, 217, 74, 0.14)';
+        rounded(ctx, x + 6, ry - 17, w - 12, 21, 6);
+        ctx.fill();
+      }
+      ctx.fillStyle = car.driver.color;
+      ctx.beginPath();
+      ctx.arc(x + 20, ry - 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isPlayer ? '#ffd94a' : '#e8f2fb';
+      ctx.font = '700 15px system-ui, sans-serif';
+      ctx.fillText(`${i + 1}.  ${car.driver.name}`, x + 32, ry);
+      ctx.textAlign = 'right';
+      if (i === 0) {
+        ctx.fillStyle = '#4dff7a';
+        ctx.fillText('LEADER', x + w - 14, ry);
+      } else {
+        // The gap to the car ahead, in seconds: the distance up the
+        // road over the chasing car's speed. The rolling average is
+        // already smoothed, and the live speed covers a car still
+        // accelerating off the grid; the 200 floor keeps a stopped
+        // car from dividing by zero.
+        const dist = order[i - 1].race - car.race;
+        const speed = Math.max(car.avgSpeed, Math.abs(car.vf), 200);
+        const gap = Math.max(0, dist) / speed;
+        ctx.fillStyle = '#cfe3f5';
+        ctx.fillText(`+${gap < 10 ? gap.toFixed(2) : gap.toFixed(1)}`, x + w - 14, ry);
+      }
+      ctx.textAlign = 'left';
+    });
+  }
+
   // The live championship table, top right under the position panel:
   // every driver's points so far in the season, the player picked out
   // in gold. The points shown are the season total before this race,
   // so the table never jumps while the cars are still racing.
-  drawChampStandings(game) {
-    const ctx = this.ctx;
+  drawChampStandings(game) {    const ctx = this.ctx;
     const rows = championshipStandings(game.championship);
     const w = 190;
     const h = 34 + rows.length * 24;
