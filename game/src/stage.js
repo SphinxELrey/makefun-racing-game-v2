@@ -40,12 +40,12 @@ export function applyShot(game, name) {
   const L = circuit.length;
   game.resetWorld(1);
   if (name === 'start') {
-    // The grid at the chequered line, the lights just gone green.
+    // The grid at the chequered line, the lights about to go out.
     game.cars.forEach((car) => placeOnGrid(car, game.cars.length));
     game.cars[0].vf = 110;
     game.state = 'countdown';
     game.countT = 0;
-    game.goT = 0.5;
+    game.goT = 0;
     game.raceTime = 0;
     freeze(game);
     return true;
