@@ -6,6 +6,7 @@
 
 import { WORLD, ROAD_HALF, TOTAL_LAPS, VIEW, BOOST } from './settings.js';
 import { circuit } from './circuit.js';
+import { lightingOf, drawDuskHorizon } from './dusk.js';
 import { pitGeometry, pitPointAt, pitPathPoints } from './pitlane.js';
 import {
   championshipStandings,
@@ -93,7 +94,9 @@ export class Painter {
     ctx.translate(VIEW.width / 2 - cam.x, VIEW.height / 2 - cam.y);
     this.drawWorld(game);
     ctx.restore();
-    this.drawVignette();
+    this.drawVignette(game);
+    // The dusk sky glow, over the world and under the HUD.
+    if (game.lighting === 'dusk') drawDuskHorizon(this.ctx);
     // Rain over the world, under the interface: the HUD never gets wet.
     game.weather.drawRain(this.ctx, game);
     this.drawHud(game);
@@ -124,8 +127,9 @@ export class Painter {
     ctx.setLineDash([]);
     this.drawFinishLine();
     this.drawPitLane();
-    // A breath of night blue over the ground, before the cars go on.
-    ctx.fillStyle = 'rgba(8, 12, 34, 0.16)';
+    // A breath of tint over the ground, before the cars go on: cool
+    // night blue, or warm dusk purple.
+    ctx.fillStyle = lightingOf(game).wash;
     ctx.fillRect(left, top, VIEW.width + 160, VIEW.height + 160);
     this.drawGrandstand();
     for (const tree of game.trees) this.drawTree(tree);
@@ -142,7 +146,7 @@ export class Painter {
     this.drawHeadlights(game);
     game.weather.drawHeadlightWet(this.ctx, game);
     this.drawGhost(game);
-    for (const car of game.cars) this.drawCar(car);
+    for (const car of game.cars) this.drawCar(car, game);
     game.weather.drawSpray(this.ctx);
   }
 
@@ -311,14 +315,15 @@ export class Painter {
 
   drawLights(game) {
     const ctx = this.ctx;
+    const lamp = lightingOf(game);
     for (const light of game.lights) {
       const hx = light.x;
       const hy = light.y - 54;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const glow = ctx.createRadialGradient(hx, hy, 6, hx, hy, 120);
-      glow.addColorStop(0, 'rgba(255, 190, 90, 0.32)');
-      glow.addColorStop(1, 'rgba(255, 190, 90, 0)');
+      glow.addColorStop(0, `rgba(${lamp.flood}, 0.34)`);
+      glow.addColorStop(1, `rgba(${lamp.flood}, 0)`);
       ctx.fillStyle = glow;
       ctx.fillRect(hx - 130, hy - 130, 260, 260);
       ctx.restore();
@@ -328,7 +333,7 @@ export class Painter {
       ctx.moveTo(light.x, light.y);
       ctx.lineTo(hx, hy);
       ctx.stroke();
-      ctx.fillStyle = '#ffe9b0';
+      ctx.fillStyle = lamp.floodHead;
       ctx.beginPath();
       ctx.arc(hx, hy, 7, 0, Math.PI * 2);
       ctx.fill();
@@ -479,11 +484,23 @@ export class Painter {
     ctx.globalAlpha = 1;
   }
 
-  drawCar(car) {
+  drawCar(car, game) {
     const ctx = this.ctx;
     const sprite = this.carArt[car.driver.id];
     ctx.save();
     ctx.translate(car.x, car.y);
+    // The ground shadow, thrown to one side: the low dusk sun makes
+    // it long and soft, the overhead night floods keep it short and
+    // tight. Two nested ellipses so the edge fades instead of cutting.
+    const sh = lightingOf(game).shadow;
+    ctx.fillStyle = `rgba(8, 4, 18, ${sh.alpha * 0.45})`;
+    ctx.beginPath();
+    ctx.ellipse(sh.dx, sh.dy, 58 * sh.len, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(8, 4, 18, ${sh.alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(sh.dx, sh.dy, 48 * sh.len, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.rotate(car.heading);
     if (car.boosting) {
       const flame = ctx.createRadialGradient(-52, 0, 2, -52, 0, 46);
@@ -550,14 +567,15 @@ export class Painter {
     ctx.fillText(car.driver.name, car.x, car.y - 38);
   }
 
-  drawVignette() {
+  drawVignette(game) {
     const ctx = this.ctx;
+    const v = lightingOf(game).vignette;
     const g = ctx.createRadialGradient(
       VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.42,
       VIEW.width / 2, VIEW.height / 2, VIEW.height * 0.95,
     );
-    g.addColorStop(0, 'rgba(2, 4, 12, 0)');
-    g.addColorStop(1, 'rgba(2, 4, 12, 0.42)');
+    g.addColorStop(0, `rgba(${v}, 0)`);
+    g.addColorStop(1, `rgba(${v}, 0.42)`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, VIEW.width, VIEW.height);
   }
@@ -878,7 +896,7 @@ export class Painter {
         ? 'You are Nova, alone on the track. Three laps against the clock — beat your ghost.'
         : game.mode === 'champ'
           ? 'You are Nova, a rookie pilot. Three races, one champion — points across the season.'
-          : 'You are Nova, a rookie pilot. Three laps, three rivals, one floodlit night.',
+          : `You are Nova, a rookie pilot. Three laps, three rivals, one floodlit ${game.lighting}.`,
       VIEW.width / 2, 336,
     );
     ctx.fillStyle = '#cfe3f5';
@@ -919,16 +937,22 @@ export class Painter {
     );
     ctx.fillStyle = '#cfe3f5';
     ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText('Press T to switch mode · C for championship · ← → or 1 / 2 to switch circuit', VIEW.width / 2, 540);
+    ctx.fillText('Press T to switch mode · C for championship · L for dusk lighting · ← → or 1 / 2 to switch circuit', VIEW.width / 2, 540);
+    // The lighting selector: the floodlit night or the warm dusk
+    // evening, flipped with L — the same track, a different sky.
+    const lightColor = game.lighting === 'dusk' ? '#ff9d5c' : '#7fb8ff';
+    ctx.fillStyle = lightColor;
+    ctx.font = '800 18px system-ui, sans-serif';
+    ctx.fillText(`◀  LIGHTING: ${lightingOf(game).label}  ▶`, VIEW.width / 2, 562);
     const blink = 0.65 + 0.35 * Math.sin(game.animTime * 4);
     ctx.globalAlpha = blink;
     ctx.fillStyle = '#4dff7a';
     ctx.font = '800 26px system-ui, sans-serif';
-    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 576);
+    ctx.fillText('PRESS ENTER TO RACE', VIEW.width / 2, 592);
     ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(207, 227, 245, 0.6)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 612);
+    ctx.fillText('An original game · photographic art made for this race · plays fully offline', VIEW.width / 2, 626);
   }
 
   drawFinish(game) {
