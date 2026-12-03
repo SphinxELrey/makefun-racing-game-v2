@@ -64,6 +64,21 @@ export function applyShot(game, name) {
     freeze(game);
     return true;
   }
+  if (name === 'tower') {
+    // The final lap, nose to tail down the main straight: Vega leads
+    // Nova by a tenth, Orion and Lyra a few tenths further back, so
+    // the gap-times tower reads +0.14, +0.27, +0.47 and the FINAL LAP
+    // callout is on screen — the win still undecided with one lap to go.
+    const s = L * 0.06;
+    settleCars(game, [s - 60, s, s - 170, s - 360], [-30, 20, -36, 40], [420, 425, 412, 405]);
+    game.cars[0].boost = 48;
+    game.cars.forEach((car) => { car.laps = TOTAL_LAPS - 1; });
+    game.raceTime = 128.6;
+    game.state = 'racing';
+    game.finalLapT = 2.5;
+    freeze(game);
+    return true;
+  }
   if (name === 'drift') {
     // Lap 2, the hairpin: Nova sliding round with the tail out, the
     // skid marks tracing the corner behind. Each circuit's hairpin sits
